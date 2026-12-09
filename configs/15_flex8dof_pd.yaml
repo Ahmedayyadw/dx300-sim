@@ -18,7 +18,11 @@ scenarios:
   seed: 7          # 7 = the 20 original tuning moves, 123 = the 100 unseen moves
   n: 20
 
-payloads_kg: [0.0, 2286.0]   # empty bucket, full bucket (1.27 m3 x 1800 kg/m3, ESTIMATED)
+payloads_kg: [0.0, 2286.0]   # used when variants is empty: constant payloads (1.27 m3 x 1800 kg/m3 = full, ESTIMATED)
+# payload variants of rl/10_sched_real.py, step at t = 5 s (payload kg in the bucket, on top of 1120 kg):
+#   baseline 2286 const; fill_half 1143 -> 2286; fill 0 -> 2286; dump 2286 -> 0
+variants: []         # e.g. [baseline, fill_half, fill, dump]
+workers: 2
 relief: true
 out_csv: rl/15b_flex8dof_pd_losses.csv
 

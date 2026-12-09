@@ -72,14 +72,22 @@ class EconomicalPD:
             self.prev = (self.prev[0], self.prev[1], tau_cyl_mean)
 
 
-def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005):
+def with_payload(p, payload_kg, base_bucket=1120.0):
+    q = dict(p); q['m'] = p['m'].copy(); q['m'][2] = base_bucket + payload_kg
+    q['Ic'] = q['m']*q['L']**2/12; q['P'] = fd.params_vector(q)
+    return q
+
+
+def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005, payload_step=None):
+    """payload_step = (t_s, payload_after_kg): the bucket payload changes at t_s (as the boom labs'
+    fill / dump variants at t = 5 s). The hold loops keep their start-pose torques."""
     """One boom move. Returns the metrics dict and the sampled time history."""
     q0 = np.array([0.0, th_start, math.radians(ARM_DEG), math.radians(BUCKET_DEG)])
     p = dict(p); p['tau0'] = fd.G(q0, p['P'])
     p['th0'] = q0 + np.linalg.solve(F.kvec(q0, p), p['tau0'])
     p['ref'] = lambda t: np.zeros(4)
     x = np.concatenate([q0, np.zeros(4), p['th0'], np.zeros(4)])
-    ts, xs = [0.0], [x.copy()]
+    ts, xs, ps = [0.0], [x.copy()], [p]
     u_hold = {'tau': 0.0}
 
     def tau_fn(t, xx, pp):
@@ -91,6 +99,8 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005):
     if hasattr(ctrl, 'reset'):
         ctrl.reset()
     for k in range(n):
+        if payload_step is not None and abs(k*dt - payload_step[0]) < 1e-9:
+            p = with_payload(p, payload_step[1]); p['tau_fn'] = tau_fn
         u_hold['tau'] = ctrl(x, target, p)
         t0 = k*dt
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',
@@ -100,11 +110,11 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005):
             tau_m = np.mean([(F.kvec(y[:4], p) @ (y[8:12] - y[:4]) + p['D'] @ (y[12:16] - y[4:8]))[1] for y in ys.T])
             ctrl.measured(tau_m)
         x = sol.y[:, -1].copy()
-        ts.extend(sol.t); xs.extend(sol.y.T)
+        ts.extend(sol.t); xs.extend(sol.y.T); ps.extend([p]*len(sol.t))
     t = np.array(ts); X = np.array(xs)
     S = []; P = []; R = []
-    for tk, xk in zip(t, X):
-        s, Fc, pr, _, Rk = F.forces(tk, xk, p)
+    for tk, xk, pk in zip(t, X, ps):
+        s, Fc, pr, _, Rk = F.forces(tk, xk, pk)
         S.append(s); P.append(pr); R.append(np.linalg.norm(Rk[0]))
     S = np.array(S); P = np.array(P); R = np.array(R)
     power = np.abs(S[:, 1]*X[:, 5])
