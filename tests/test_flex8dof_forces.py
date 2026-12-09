@@ -44,3 +44,17 @@ def test_payload_estimator_converges():
         s, tg = C.scenarios(7, 20)[0]
         m, _ = C.run_move(p, c, s, tg)
         assert abs(m['m_hat_end_kg'] - payload) < 50
+
+
+def test_arm_bucket_pins_geometry():
+    """Step 5 geometry: reference pose gives the Simscape cylinder lengths, mid-stroke there,
+    and the relief limits put head-side pushing on the right torque sign."""
+    p = F.params(); p['arm_bucket_pins'] = True
+    g = p['pins_ab']
+    L3, a3 = F.arm_cyl(g['q3_ref'], p); L4, a4 = F.bucket_cyl(g['q4_ref'], p)
+    assert abs(L3 - 3.862) < 1e-3 and abs(L4 - 2.240) < 1e-3
+    assert abs(L3 - g['L3_closed'] - p['cyl'][1, 2]/2) < 1e-9
+    q = p['q0']; tmin, tmax = F.relief_limits(q, p); arms = F.cyl_arms(q, p)
+    b, r = p['cyl'][1, :2]; AA = np.pi/4*b**2; AB = AA - np.pi/4*r**2
+    assert arms[1] < 0 and abs(tmax[2] - p['relief']*AB*abs(arms[1])) < 1e-6
+    assert abs(tmin[2] + p['relief']*AA*abs(arms[1])) < 1e-6

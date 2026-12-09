@@ -93,3 +93,15 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
   Coriolis power identity) and `tests/test_flex8dof_fast.py` (step-6 run reproduces MATLAB:
   swing max 10.01, boom max 35.31, final 10.00 / 35.01 deg).
 - Speed: h 352 -> 7.6 us per call; the 6 s step-6 run takes 0.6 s (was about 3.5 min).
+
+## Step 5 (Dec 2026): arm and bucket cylinder geometry (Python model, flag `p['arm_bucket_pins']`)
+- Pins from the Simscape model dx300_excavator, Design A: boom pins are the DX300 values, the arm and
+  bucket pins are the MathWorks defaults -> ESTIMATED (arm 2.970 m there vs 3.10 m official).
+- Arm cylinder: length and moment arm from the B2-B3-C1 triangle; bucket cylinder: through the four-bar
+  linkage C3-E1-D1-C4 (circle intersection). Closed lengths unknown: Design-A pose = mid-stroke (PH).
+- Moment arms at q0: arm -1.03 m (placeholder was 0.70), bucket -0.50 m (placeholder 0.50); the minus
+  sign means that extending the cylinder lowers the joint angle, and the relief limits now pick head/rod
+  side by that sign.
+- Effect (q0): k_arm 1.79e7 -> 3.76e7 N m/rad, arm-related mode 5.75 -> 7.99 Hz; on 6 unseen PD moves
+  (full bucket) arm oscillation 0.97 -> 0.81 deg, worst bucket-tip error 7.7 -> 6.5 cm.
+- Off by default so Labs 15-17 stay reproducible; MATLAB mirror not done yet.

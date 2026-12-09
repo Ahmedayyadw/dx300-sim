@@ -38,6 +38,20 @@ def params(relief=True):
     p['v_eps'] = 1e-3                           # m/s, smooth Coulomb (tanh), ASSUMED for the ODE
     p['Q'] = 494/60e3                           # m^3/s pump flow, OFFICIAL
     p['c_flow'] = 1e8                           # N m s/rad, stiffness of the flow-limit throttle, ASSUMED
+    # arm / bucket cylinder geometry (step 5), off by default so Labs 15-17 stay reproducible.
+    # Pins: Simscape model dx300_excavator, Design A (Excavator_Pin_Locations_global.xlsx): boom pins
+    # A1, A2, B1, B3 are the DX300 values, the arm/bucket pins are the MathWorks defaults -> ESTIMATED
+    # (Simscape arm 2.970 m vs official 3.10 m; bucket pivot -> cutting edge 1.972 m).
+    p['arm_bucket_pins'] = False
+    p['pins_ab'] = dict(
+        B2=(1.80504051576855, 4.12687305508009), B3=(5.7103, 3.2293), C1=(5.66423534711258, 4.26413744604679),
+        C2=(6.45282899816691, 3.64176675384092), C3=(7.23751289059799, 1.59793868517682),
+        C4=(7.59575593435569, 0.933947442765286), E1=(8.02253937172816, 2.04405382045514),
+        D1=(8.14673051743287, 1.33929256596639),
+        q3_ref=math.radians(-74.49), q4_ref=math.radians(-16.92))   # relative angles in that pose
+    # closed lengths unknown: the Design-A pose is taken as mid-stroke (as run_05), (PH)
+    p['pins_ab']['L3_closed'] = arm_cyl(p['pins_ab']['q3_ref'], p)[0] - p['cyl'][1, 2]/2
+    p['pins_ab']['L4_closed'] = bucket_cyl(p['pins_ab']['q4_ref'], p)[0] - p['cyl'][2, 2]/2
     p['P'] = fd.params_vector(p)
     p['q0'] = np.deg2rad([0, 30, -80, -60.])
     p['tau0'] = fd.G(p['q0'], p['P'])
@@ -60,21 +74,64 @@ def boom_cyl(t, p):
     return L, dL
 
 
+def _rot(a, v):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([c*v[0] - s*v[1], s*v[0] + c*v[1]])
+
+
+def arm_cyl(q3, p, e=1e-6):
+    """Arm cylinder length and moment arm dL/dq3 (only the arm-to-boom angle q3 matters)."""
+    g = p['pins_ab']; B2, B3, C1 = (np.array(g[k]) for k in ('B2', 'B3', 'C1'))
+    L = lambda d: float(np.linalg.norm(B3 + _rot(d, C1 - B3) - B2))
+    d = q3 - g['q3_ref']
+    return L(d), (L(d + e) - L(d - e))/(2*e)
+
+
+def bucket_cyl(q4, p, e=1e-6):
+    """Bucket cylinder length and effective moment arm dL/dq4 through the four-bar linkage
+    (rocker C3-E1, link E1-D1, bucket pivot C4); only the bucket-to-arm angle q4 matters."""
+    g = p['pins_ab']; C2, C3, C4, E1, D1 = (np.array(g[k]) for k in ('C2', 'C3', 'C4', 'E1', 'D1'))
+    l1, l2 = np.linalg.norm(E1 - C3), np.linalg.norm(E1 - D1)
+
+    def L(d):
+        D = C4 + _rot(d, D1 - C4); v = D - C3; dd = float(np.linalg.norm(v))
+        a = (l1**2 - l2**2 + dd**2)/(2*dd); h = math.sqrt(max(l1**2 - a**2, 0.0))
+        m = C3 + a*v/dd; n = np.array([-v[1], v[0]])/dd
+        E = min((m + h*n, m - h*n), key=lambda c: float(np.linalg.norm(c - E1)))
+        return float(np.linalg.norm(E - C2))
+    d = q4 - g['q4_ref']
+    return L(d), (L(d + e) - L(d - e))/(2*e)
+
+
+def cyl_arms(q, p):
+    """Moment arms [m] of the boom, arm and bucket cylinders at pose q."""
+    if p.get('arm_bucket_pins'):
+        return np.array([boom_cyl(q[1], p)[1], arm_cyl(q[2], p)[1], bucket_cyl(q[3], p)[1]])
+    return np.array([boom_cyl(q[1], p)[1], p['cyl'][1, 3], p['cyl'][2, 3]])
+
+
 def kvec(q, p):
     k = p['k'].copy(); b, r, s, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
     L, arm = boom_cyl(q[1], p)
     x = min(max(L - p['Lclosed'], 0.0), s)
     k[1] = p['beta']*(AA**2/(AA*x + p['Vh']) + AB**2/(AB*(s - x) + p['Vh']))*arm**2
+    if p.get('arm_bucket_pins'):
+        for j, fn, key in ((1, arm_cyl, 'L3_closed'), (2, bucket_cyl, 'L4_closed')):
+            b2, r2, s2, _ = p['cyl'][j]; A2 = math.pi/4*b2**2; B2 = A2 - math.pi/4*r2**2
+            Lj, aj = fn(q[j + 1], p)
+            xj = min(max(Lj - p['pins_ab'][key], 0.0), s2)
+            k[j + 1] = p['beta']*(A2**2/(A2*xj + p['Vh']) + B2**2/(B2*(s2 - xj) + p['Vh']))*aj**2
     return np.diag(k)
 
 
 def relief_limits(q, p):
-    arms = (abs(boom_cyl(q[1], p)[1]), p['cyl'][1, 3], p['cyl'][2, 3])
+    arms = cyl_arms(q, p)          # signed: < 0 when extending the cylinder lowers the joint angle
     tmax = np.empty(4); tmin = np.empty(4)
     tmax[0] = p['relief_swing']*p['Dm']*p['ig']; tmin[0] = -tmax[0]
     for i in range(3):
         b, r, _, _ = p['cyl'][i]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
-        tmax[i+1] = p['relief']*AA*arms[i]; tmin[i+1] = -p['relief']*AB*arms[i]
+        push, pull = p['relief']*AA*abs(arms[i]), p['relief']*AB*abs(arms[i])   # head / rod side at relief
+        tmax[i+1], tmin[i+1] = (push, -pull) if arms[i] >= 0 else (pull, -push)
     return tmin, tmax
 
 
@@ -139,7 +196,7 @@ def forces(t, x, p):
     q, qd, th, thd = x[:4], x[4:8], x[8:12], x[12:16]
     qdd = dyn(t, x, p)[4:8]
     s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
-    arms = np.array([boom_cyl(q[1], p)[1], p['cyl'][1, 3], p['cyl'][2, 3]])
+    arms = cyl_arms(q, p)
     F = s[1:]/arms
     pr = np.empty(3)
     for i in range(3):
