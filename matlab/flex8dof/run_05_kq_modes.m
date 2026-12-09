@@ -16,7 +16,7 @@ qref = atan2(D(2)-A(2), D(1)-A(1));          % boom angle of A->D in this pose
 rC   = C - A;
 Lcyl = @(q) norm(A + ([cos(q-qref) -sin(q-qref); sin(q-qref) cos(q-qref)]*rC')' - B);
 
-stroke = 1.45;
+stroke = 1.440;                              % DX300LCA boom stroke (LCA-BR)
 Lmin   = Lcyl(qref) - stroke/2;              % (PH) assumes 3D pose = mid-stroke; check retracted length in shop manual
 AA = 2*pi/4*0.140^2;  AB = AA - 2*pi/4*0.095^2;   % two boom cylinders
 e  = 1e-6;

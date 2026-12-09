@@ -16,6 +16,26 @@ Shared files: dx300_params.m, kin.m, Mmat.m, Gvec.m, hvec.m, dyn_flex.m, dyn_rig
 - The modes are almost flat vs pose because k is fixed at mid-stroke. Upgrade: k(q) from V_A(q), V_B(q) using the pin geometry.
 - Values marked (PH) in dx300_params.m are placeholders.
 
+## Parameter update (Dec 2026, official DX300LCA data)
+| Value | Old (PH) | New | Source |
+|---|---|---|---|
+| Boom length | 6.25 m | 6.245 m | DX300LCA brochure (LCA-BR) |
+| Arm mass | 1200 kg | 1050 kg | DX300LC shop manual SP000015 p.14 (same front) |
+| Bucket mass | 1100 kg | 1120 kg | repo source S5 p.21; DX300LC lift chart says 1091 kg -> VERIFY |
+| Boom cylinders | 2 x 140x95x1450 | 2 x 140x95x1440 | LCA-BR "Hydraulic Cylinders" (1450 is the -5/-7 value) |
+| Arm cylinder | 150x105x1600 (PH) | 150x105x1755 | LCA-BR |
+| Bucket cylinder | 135x95x1100 (PH) | 140x90x1150 | LCA-BR |
+| Swing motor | 150 cc/rev (PH) | 194.5 cc/rev | DX300LCA shop manual SP000031 |
+| Swing total ratio | 150 (PH) | 129.3 (DERIVED: 1280 rpm / 9.9 rpm) | SP002028 gearbox 21.968 x ring/pinion ~5.9 |
+
+Still (PH): bucket length, all centres of mass, boom-foot pin (r0, z0), cylinder moment arms,
+upper-structure inertia I1, dead volumes, actuator inertia/friction. No official source exists:
+measure or estimate and label ESTIMATED.
+
+Natural frequencies (check_modes_python.py, arm -80 deg, bucket -60 deg):
+- Old set: 1.5-1.8 / 3.0 / 5.9 / 25.3 Hz (matches run_04)
+- New set: 1.7-2.0 / 3.1 / 5.8 / 27.1 Hz
+
 ## Option 5 - Simscape Multibody (on the laptop)
 1. Open your dx300_excavator copy and save it as dx300_excavator_flex.
 2. Between each cylinder and its link, add a Translational Spring + Translational Damper (Simscape Foundation) in series with the cylinder rod; set k_lin from dx300_params (before multiplying by arm^2).
