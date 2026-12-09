@@ -105,3 +105,40 @@ def trapref(t, t0, ang, vmax, amax):
     elif tau < 2*ta + tc: u = 2*ta + tc - tau; r = d - 0.5*amax*u**2
     else: r = d
     return math.copysign(r, ang)
+
+
+def tip(q, p):
+    """Bucket tip (radius, height) for link angles q."""
+    ph = np.cumsum(q[1:4])
+    return p['r0'] + float(np.sum(p['L']*np.cos(ph))), p['z0'] + float(np.sum(p['L']*np.sin(ph)))
+
+
+def forces(t, x, p):
+    """Port of forces.m: spring torques s, cylinder forces F, pressures pr (+ head / - rod),
+    swing motor pressure dps, joint resultant forces R (rows boom foot, boom-arm, arm-bucket;
+    columns radial, tangential, vertical)."""
+    q, qd, th, thd = x[:4], x[4:8], x[8:12], x[12:16]
+    qdd = dyn(t, x, p)[4:8]
+    s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
+    arms = np.array([boom_cyl(q[1], p)[1], p['cyl'][1, 3], p['cyl'][2, 3]])
+    F = s[1:]/arms
+    pr = np.empty(3)
+    for i in range(3):
+        b, r, _, _ = p['cyl'][i]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
+        pr[i] = F[i]/AA if F[i] >= 0 else F[i]/AB
+    dps = s[0]/p['ig']/p['Dm']
+    w1, a1 = qd[0], qdd[0]; ph = np.cumsum(q[1:4]); phd = np.cumsum(qd[1:4]); phdd = np.cumsum(qdd[1:4])
+    acc = []
+    for i in range(3):            # COM acceleration of link i: sum over links j <= i of l_j terms
+        r = p['r0']; rd = rdd = zdd = 0.0
+        for j in range(i + 1):
+            l = p['lc'][j] if j == i else p['L'][j]
+            c, sn = math.cos(ph[j]), math.sin(ph[j])
+            r += l*c; rd += -l*sn*phd[j]
+            rdd += -l*(c*phd[j]**2 + sn*phdd[j]); zdd += l*(-sn*phd[j]**2 + c*phdd[j])
+        acc.append(np.array([rdd - r*w1**2, r*a1 + 2*rd*w1, zdd]))
+    R = np.zeros((3, 3))
+    for j in range(3):
+        for i in range(j, 3):
+            R[j] += p['m'][i]*(acc[i] - np.array([0, 0, -p['g']]))
+    return s, F, pr, dps, R
