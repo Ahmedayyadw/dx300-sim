@@ -48,3 +48,22 @@ for new in (False,True):
             d=np.zeros(4); d[j]=e; dG[:,j]=(G(q+d,p)-G(q-d,p))/(2*e)
         w=np.sort(np.sqrt(np.abs(sl.eigvals(p['K']+dG,M(q,p)).real)))/(2*np.pi)
         print(f'  boom {b:4d} deg: modes Hz', np.round(w,2))
+
+# --- Phase 2: pose-dependent boom stiffness (port of kvec.m) ---
+thref=np.arctan2(-0.682,6.208); B=np.array([0.571,-0.695]); Cref=np.array([2.629,0.850]); Lclosed=2.010
+bore,rod,stroke=0.140*2**.5,0.095*2**.5,1.440; AA=np.pi/4*bore**2; AB=AA-np.pi/4*rod**2; beta=1.5e9; Vh=0.003
+def Lcyl(t):
+    a=t-thref; R=np.array([[np.cos(a),-np.sin(a)],[np.sin(a),np.cos(a)]]); return np.linalg.norm(R@Cref-B)
+def kboom(t,e=1e-6):
+    arm=(Lcyl(t+e)-Lcyl(t-e))/(2*e); x=min(max(Lcyl(t)-Lclosed,0),stroke)
+    return beta*(AA**2/(AA*x+Vh)+AB**2/(AB*(stroke-x)+Vh))*arm**2, arm, x
+ts=np.deg2rad(np.arange(-70,90,0.1)); xs=np.array([Lcyl(t)-Lclosed for t in ts]); ok=ts[(xs>=0)&(xs<=stroke)]
+print(f'\nPhase 2: boom range from 1.440 m stroke: {np.rad2deg(ok[0]):.1f} to {np.rad2deg(ok[-1]):.1f} deg')
+p=params(True)
+for b in (-40,-10,30,50):
+    t=np.deg2rad(b); k2,arm,x=kboom(t); K=p['K'].copy(); K[1,1]=k2
+    q=np.deg2rad([0,b,-80,-60]); e=1e-6; dG=np.zeros((4,4))
+    for j in range(4):
+        d=np.zeros(4); d[j]=e; dG[:,j]=(G(q+d,p)-G(q-d,p))/(2*e)
+    w=np.sort(np.sqrt(np.abs(sl.eigvals(K+dG,M(q,p)).real)))/(2*np.pi)
+    print(f'  boom {b:4d} deg: arm {arm:.3f} m, x {x:.3f} m, k_boom {k2:.2e} N m/rad, modes Hz {np.round(w,2)}')

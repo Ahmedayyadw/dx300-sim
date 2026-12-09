@@ -44,3 +44,11 @@ Natural frequencies (check_modes_python.py, arm -80 deg, bucket -60 deg):
 
 ## Option 6 - thesis link (later)
 Use the spring twist / oscillation as signals for fault detection (Stage 4) and as an extra cost for the SAC vs PID comparison.
+
+## Phase 2 (Dec 2026): pose-dependent boom stiffness
+- New `kvec.m`: k_boom(q2) from the boom pins (B, C, drawing-based, ESTIMATED) and the 1.440 m stroke.
+  `dyn_flex.m`, `run_04_modes.m` and the equilibrium `p.th0` now use it. Swing, arm and bucket springs stay fixed (mid-stroke) until their pins are known.
+- Boom range from the stroke: -47.1 to 59.3 deg (repo end-stops with 1.450 m: -47.13 to 60.44 deg).
+- k_boom: 1.29e8 N m/rad at -40 deg -> 4.56e7 at 50 deg; moment arm 0.68-0.89 m.
+- Modes (arm -80, bucket -60): 2.3/4.3/6.4/27.2 Hz at boom -40 deg -> 1.9/2.9/5.7/27.1 Hz at 50 deg.
+- Open: closed length 2.010 m is unconfirmed (PH); arm/bucket/swing pins not known.

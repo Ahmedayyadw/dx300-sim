@@ -33,13 +33,21 @@ end
 Dm = 194.5e-6/(2*pi); Vm = 0.002; ig = 1280/9.9;
 k(1) = 2*p.beta*Dm^2/Vm * ig^2;
 p.k = k;  p.K = diag(k);
+
+% Boom pins in the A frame (x forward, y up), ESTIMATED from the drawing (4.4 mm/px),
+% same as dx300sim/dx300_params.py. Closed length 2.010 m: repo value, NOT confirmed
+% by any found DX300LCA source -> (PH) until measured. Used by kvec.m for k_boom(q2).
+p.pins.thref   = atan2(-0.682, 6.208);   % boom angle of the drawing pose, about -6.3 deg
+p.pins.B       = [0.571 -0.695];         % cylinder base on the upper structure
+p.pins.Cref    = [2.629  0.850];         % rod eye on the boom at thref
+p.pins.Lclosed = 2.010;                  % boom cylinder closed length [m] (PH)
 p.J = diag([0.05*ig^2, 2*150*0.8^2, 150*0.7^2, 100*0.5^2]);  % actuator inertia (PH)
 p.B = diag([2e3 5e3 3e3 1e3]);                                % actuator friction (PH)
 
 % Initial pose, equilibrium, damping, actuator position loop
 p.q0   = deg2rad([0 30 -80 -60])';
 p.tau0 = Gvec(p.q0,p);
-p.th0  = p.q0 + p.K \ p.tau0;
+p.th0  = p.q0 + kvec(p.q0,p) \ p.tau0;
 M0     = Mmat(p.q0,p);
 p.D  = diag(2*0.05*sqrt(k(:).*diag(M0)));             % 5% spring damping
 p.Kp = 0.5*p.K;
