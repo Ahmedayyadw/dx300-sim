@@ -6,8 +6,8 @@ their actuator loops; the boom moves between the start/target pairs of the boom 
 New metrics on top of the paper's: bucket-tip error, peak boom pressure, peak boom-foot joint force,
 arm and bucket oscillation.
 
-NOT comparable to the paper's Table I: this model has no cylinder friction, no flow limit and no
-payload estimator yet (true payload in the gravity term).
+Defaults (Lab 15b): boom cylinder friction + pump-flow limit and the paper's payload estimator are ON.
+Lab 15 (first run, ideal plant): plant.boom_losses=false ctrl.estimator=false out_csv=rl/15_flex8dof_pd.csv
 
 Usage (repo root):
   python rl/15_flex8dof_pd.py                        20 tuning moves, empty + full bucket
@@ -36,8 +36,8 @@ def main(cfg: DictConfig):
     root = os.path.dirname(HERE)
     rows, t0 = [], time.time()
     for payload in cfg.payloads_kg:
-        p = C.setup(payload_kg=payload, relief=cfg.relief)
-        ctrl = C.EconomicalPD(p, kp=cfg.ctrl.kp, kd=cfg.ctrl.kd)
+        p = C.setup(payload_kg=payload, relief=cfg.relief, boom_losses=cfg.plant.boom_losses)
+        ctrl = C.EconomicalPD(p, kp=cfg.ctrl.kp, kd=cfg.ctrl.kd, estimator=cfg.ctrl.estimator)
         for i, (s, tg) in enumerate(C.scenarios(cfg.scenarios.seed, cfg.scenarios.n)):
             m, _ = C.run_move(p, ctrl, s, tg, T=cfg.move.T, dt=cfg.move.dt)
             rows.append(dict(payload_kg=payload, move=i, start_deg=np.degrees(s), target_deg=np.degrees(tg),

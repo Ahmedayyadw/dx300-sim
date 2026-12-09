@@ -32,6 +32,12 @@ def params(relief=True):
     p['thref'] = math.atan2(-0.682, 6.208); p['Bpin'] = np.array([0.571, -0.695])
     p['Cref'] = np.array([2.629, 0.850]); p['Lclosed'] = 2.010
     p['relief'] = 330e5; p['relief_swing'] = 275e5; p['sat'] = relief
+    # boom cylinder losses, as rl/boom_env_real.py (Lab 10a); off by default
+    p['boom_losses'] = False
+    p['Fc'] = 1900.0; p['cv'] = 2500.0          # Coulomb [N], viscous [N s/m], ESTIMATED (Li 2020 scaled)
+    p['v_eps'] = 1e-3                           # m/s, smooth Coulomb (tanh), ASSUMED for the ODE
+    p['Q'] = 494/60e3                           # m^3/s pump flow, OFFICIAL
+    p['c_flow'] = 1e8                           # N m s/rad, stiffness of the flow-limit throttle, ASSUMED
     p['P'] = fd.params_vector(p)
     p['q0'] = np.deg2rad([0, 30, -80, -60.])
     p['tau0'] = fd.G(p['q0'], p['P'])
@@ -84,10 +90,23 @@ def actuator_torque(t, x, p):
     return tau
 
 
+def boom_losses(q, thd, p):
+    """Torque lost on the boom actuator: cylinder friction (Coulomb + viscous) and the pump-flow
+    limit -Q/A_rod <= v <= Q/A_head on the rod speed v = r thd2, as a stiff throttle."""
+    b, rr, _, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*rr**2
+    r = abs(boom_cyl(q[1], p)[1]); v = r*thd
+    tf = r*(p['Fc']*math.tanh(v/p['v_eps']) + p['cv']*v)
+    w_hi, w_lo = p['Q']/AA/r, -p['Q']/AB/r
+    tl = p['c_flow']*(thd - w_hi) if thd > w_hi else (p['c_flow']*(thd - w_lo) if thd < w_lo else 0.0)
+    return tf + tl
+
+
 def dyn(t, x, p):
     q, qd, th, thd = x[:4], x[4:8], x[8:12], x[12:16]
     s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
     tau = actuator_torque(t, x, p)
+    if p.get('boom_losses'):
+        tau = tau.copy(); tau[1] -= boom_losses(q, thd[1], p)
     qdd = np.linalg.solve(fd.M(q, p['P']), s - fd.h(q, qd, p['P']) - fd.G(q, p['P']))
     thdd = (tau - p['B'] @ thd - s)/np.diag(p['J'])
     return np.concatenate([qd, qdd, thd, thdd])

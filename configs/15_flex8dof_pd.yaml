@@ -5,6 +5,10 @@ seed: 0
 ctrl:
   kp: 0.8          # economical point, rl/11_points.json
   kd: 0.8
+  estimator: true  # payload estimator of rl/10_sched_real.py (T_f 0.2 s), starts at the full bucket
+
+plant:
+  boom_losses: true   # cylinder friction + pump-flow limit, as rl/boom_env_real.py
 
 move:
   T: 10.0          # s, as the boom labs
@@ -16,7 +20,7 @@ scenarios:
 
 payloads_kg: [0.0, 2286.0]   # empty bucket, full bucket (1.27 m3 x 1800 kg/m3, ESTIMATED)
 relief: true
-out_csv: rl/15_flex8dof_pd.csv
+out_csv: rl/15b_flex8dof_pd_losses.csv
 
 hydra:
   run:

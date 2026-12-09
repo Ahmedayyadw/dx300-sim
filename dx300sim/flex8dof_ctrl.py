@@ -21,8 +21,8 @@ def scenarios(seed, n):
     return [(rng.uniform(-0.4, 0.9), rng.uniform(-0.3, 0.9)) for _ in range(n)]
 
 
-def setup(payload_kg=0.0, relief=True):
-    p = F.params(relief=relief)
+def setup(payload_kg=0.0, relief=True, boom_losses=False):
+    p = F.params(relief=relief); p['boom_losses'] = boom_losses
     p['m'] = p['m'].copy(); p['m'][2] += payload_kg
     p['Ic'] = p['m']*p['L']**2/12
     p['P'] = fd.params_vector(p)
@@ -35,15 +35,41 @@ class EconomicalPD:
     relief torque at q2 = 0 of THIS model, gravity from the full model with the true payload
     (no estimator), torque applied to the boom actuator instead of the rigid boom."""
 
-    def __init__(self, p, kp=0.8, kd=0.8):
-        self.kp, self.kd = kp, kd
+    def __init__(self, p, kp=0.8, kd=0.8, estimator=False, t_f=0.2, dt=0.05, m_bucket=1120.0):
+        self.kp, self.kd, self.estimator, self.dt = kp, kd, estimator, dt
+        self.alpha = dt/(t_f + dt); self.m_bucket = m_bucket
         b, r, _, _ = p['cyl'][0]; AA = math.pi/4*b**2
         self.k_ref = p['relief']*AA*abs(F.boom_cyl(0.0, p)[1])
+        self.reset()
+
+    def reset(self):
+        self.m_hat = PAYLOAD_FULL_KG; self.prev = None   # starts at the full bucket, as rl/10_sched_real.py
+
+    def _P(self, p, payload):
+        m = p['m'].copy(); m[2] = self.m_bucket + payload
+        return fd.params_vector(dict(p, m=m, Ic=m*p['L']**2/12))
 
     def __call__(self, x, target, p):
         q, qd = x[:4], x[4:8]
         e = target - q[1]
-        return self.k_ref*(self.kp*e - self.kd*qd[1]) + fd.G(q, p['P'])[1]
+        if not self.estimator:
+            return self.k_ref*(self.kp*e - self.kd*qd[1]) + fd.G(q, p['P'])[1]
+        if self.prev is not None:                  # estimator step, as rl/10_sched_real.py update()
+            q0, w0, tau_meas = self.prev
+            P0 = self._P(p, 0.0); P1 = self._P(p, 1.0)
+            g0 = fd.G(q0, P0)[1]; dg = fd.G(q0, P1)[1] - g0          # gravity per kg of payload
+            Jn = fd.M(q0, self._P(p, self.m_hat))[1, 1]
+            tau_f = F.boom_losses(q0, w0, p) if p.get('boom_losses') else 0.0
+            m_raw = (tau_meas - Jn*(qd[1] - w0)/self.dt - tau_f - g0)/dg
+            self.m_hat = float(np.clip(self.m_hat + self.alpha*(m_raw - self.m_hat), 0.0, 2*PAYLOAD_FULL_KG))
+        tau = self.k_ref*(self.kp*e - self.kd*qd[1]) + fd.G(q, self._P(p, self.m_hat))[1]
+        self.prev = (q.copy(), qd[1], None)
+        return tau
+
+    def measured(self, tau_cyl_mean):
+        """Delivered boom torque over the last step (mean spring torque), for the estimator."""
+        if self.prev is not None:
+            self.prev = (self.prev[0], self.prev[1], tau_cyl_mean)
 
 
 def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005):
@@ -62,11 +88,17 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005):
         return tau
     p['tau_fn'] = tau_fn
     n = int(round(T/dt))
+    if hasattr(ctrl, 'reset'):
+        ctrl.reset()
     for k in range(n):
         u_hold['tau'] = ctrl(x, target, p)
         t0 = k*dt
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',
                         t_eval=np.linspace(t0, t0 + dt, int(round(dt/fine)) + 1)[1:], rtol=1e-6, atol=1e-8)
+        if hasattr(ctrl, 'measured'):
+            ys = np.column_stack([x, sol.y])
+            tau_m = np.mean([(F.kvec(y[:4], p) @ (y[8:12] - y[:4]) + p['D'] @ (y[12:16] - y[4:8]))[1] for y in ys.T])
+            ctrl.measured(tau_m)
         x = sol.y[:, -1].copy()
         ts.extend(sol.t); xs.extend(sol.y.T)
     t = np.array(ts); X = np.array(xs)
@@ -83,5 +115,6 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005):
              E_mech_kJ=E/1e3, p_boom_max_bar=P[:, 0].max()/1e5, p_boom_min_bar=P[:, 0].min()/1e5,
              R_boomfoot_max_kN=R.max()/1e3, R_boomfoot_static_kN=R[0]/1e3,
              arm_osc_deg=math.degrees(np.abs(X[:, 2] - q0[2]).max()),
-             bucket_osc_deg=math.degrees(np.abs(X[:, 3] - q0[3]).max()))
+             bucket_osc_deg=math.degrees(np.abs(X[:, 3] - q0[3]).max()),
+             m_hat_end_kg=getattr(ctrl, 'm_hat', float('nan')))
     return m, (t, X)
