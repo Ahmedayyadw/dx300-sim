@@ -52,3 +52,15 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
 - k_boom: 1.29e8 N m/rad at -40 deg -> 4.56e7 at 50 deg; moment arm 0.68-0.89 m.
 - Modes (arm -80, bucket -60): 2.3/4.3/6.4/27.2 Hz at boom -40 deg -> 1.9/2.9/5.7/27.1 Hz at 50 deg.
 - Open: closed length 2.010 m is unconfirmed (PH); arm/bucket/swing pins not known.
+
+## Step 3 (Dec 2026): forces and reactions (`forces.m`, `run_06_forces.m`)
+- Outputs: joint torques, cylinder forces, chamber pressures (+ head / - rod side, other side at 0),
+  swing motor pressure, and joint resultant forces at boom foot, boom-arm and arm-bucket
+  (everything outboard of the joint; pin vs cylinder split needs the arm/bucket pins).
+- Static check (t = 0): boom-foot vertical resultant 44.15 kN = front weight 44.15 kN (exact).
+  Boom cylinders 259.9 kN / 84.4 bar, arm 39.8 kN / 22.5 bar, bucket -5.3 kN.
+- Dynamic peaks with the run_02 step inputs: boom 422 bar, swing motor 1875 bar, boom-foot
+  resultant 176 kN. These are ABOVE the reliefs (330 / 275 bar): the step references are far
+  faster than the real machine and the model has no pressure limit yet.
+- Next: realistic references (ramps at the official speeds, e.g. boom up 3.9 s, swing 9.9 rpm)
+  and torque/pressure saturation at the relief.
