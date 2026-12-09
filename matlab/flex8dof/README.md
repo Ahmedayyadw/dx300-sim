@@ -64,3 +64,14 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
   faster than the real machine and the model has no pressure limit yet.
 - Next: realistic references (ramps at the official speeds, e.g. boom up 3.9 s, swing 9.9 rpm)
   and torque/pressure saturation at the relief.
+
+## Step 4 (Dec 2026): realistic commands + relief limits (`run_07_realistic.m`)
+- Commands are ramps at the DX300 top speeds: boom 106.4 deg / 3.9 s = 27.3 deg/s (DERIVED from the
+  shop-manual boom-up time), swing 9.9 rpm = 59.4 deg/s (DX300LCA brochure).
+- Drive torques are clipped at the reliefs (`relief_limits.m`): 330 bar cylinders, 275 bar swing.
+  Swing limit 110.1 kN m; x 0.913 efficiency = 100.5 kN m vs the official max swing torque
+  10,363 kgf m = 101.6 kN m (1 % apart) -> independent check of motor size and derived ratio.
+- Python check (check_realistic_python.py): boom 250 bar max (was 422), arm 77 bar, bucket 3 bar,
+  swing motor 293 bar (was 1875), boom-foot resultant 106 kN max (was 176). Final boom 35.01 deg, swing 10.00 deg.
+- Open: swing pressure 293 bar is 6 % above the 275 bar relief, because the limit acts on the drive
+  torque, not on the oil-spring torque. A pressure-based relief model belongs to the hydraulic layer (P2).
