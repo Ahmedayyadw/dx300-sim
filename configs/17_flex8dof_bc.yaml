@@ -1,0 +1,25 @@
+# Lab 17: behaviour cloning (BC) of the economical PD on the 8-DOF full upper-body model.
+name: 17_flex8dof_bc
+seed: 0
+mode: data            # data = record PD episodes, train = fit BC, eval = unseen moves
+data:
+  episodes: 500
+  payload_range: [0.0, 2286.0]   # kg in the bucket, uniform per episode (empty .. full, ESTIMATED)
+  workers: 2
+  out: rl/models/17_dataset.npz  # gitignored folder
+train:
+  epochs: 60
+  batch: 1024
+  lr: 0.001
+  hidden: [64, 64]
+  out: rl/models/17_bc.pt
+eval:
+  n_scenarios: 100
+  scenario_seed: 123
+  payload_kg: 2286.0
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}
