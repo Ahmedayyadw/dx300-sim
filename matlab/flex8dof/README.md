@@ -83,3 +83,13 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
 - Python check (check_feasible_python.py): swing overshoot 0.01 deg (was 2.5 deg), swing motor
   -220 .. 204 bar (inside 275), boom -133 .. 225 bar (inside 330), boom-foot resultant 96 kN max.
   The reliefs are never reached, so the motion is set by the command, not by saturation.
+
+## Step 7a (Dec 2026): fast model
+- `gen_fastdyn.py` (needs sympy) derives M(q), G(q) and the Coriolis/centrifugal vector h(q, qd) in
+  closed form and writes `dx300sim/flex8dof_dyn.py` and a closed-form `hvec.m` (the old finite-difference
+  version is kept as `hvec_numeric.m`).
+- `dx300sim/flex8dof.py`: the whole model in Python (params, kvec, relief limits, trapref, dyn).
+- Tests: `tests/test_flex8dof_dyn.py` (M, G, h equal the verified numerical model at 50 random states;
+  Coriolis power identity) and `tests/test_flex8dof_fast.py` (step-6 run reproduces MATLAB:
+  swing max 10.01, boom max 35.31, final 10.00 / 35.01 deg).
+- Speed: h 352 -> 7.6 us per call; the 6 s step-6 run takes 0.6 s (was about 3.5 min).
