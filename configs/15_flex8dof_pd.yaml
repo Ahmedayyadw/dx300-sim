@@ -9,6 +9,7 @@ ctrl:
 
 plant:
   boom_losses: true   # cylinder friction + pump-flow limit, as rl/boom_env_real.py
+  arm_bucket_pins: false   # step 5: arm/bucket cylinder geometry from the Simscape pins (ESTIMATED)
 
 move:
   T: 10.0          # s, as the boom labs

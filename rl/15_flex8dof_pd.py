@@ -40,7 +40,8 @@ VARIANTS = {"baseline": (2286.0, None), "fill_half": (1143.0, (5.0, 2286.0)),
 def one(job):
     """One move; job = (label, payload0, step, i, start, target, cfg dict)."""
     label, payload, step, i, s, tg, c = job
-    p = C.setup(payload_kg=payload, relief=c["relief"], boom_losses=c["plant"]["boom_losses"])
+    p = C.setup(payload_kg=payload, relief=c["relief"], boom_losses=c["plant"]["boom_losses"],
+                arm_bucket_pins=c["plant"].get("arm_bucket_pins", False))
     ctrl = C.EconomicalPD(p, kp=c["ctrl"]["kp"], kd=c["ctrl"]["kd"], estimator=c["ctrl"]["estimator"])
     m, _ = C.run_move(p, ctrl, s, tg, T=c["move"]["T"], dt=c["move"]["dt"], payload_step=step)
     return dict(variant=label, payload_kg=payload, move=i, start_deg=float(np.degrees(s)),
