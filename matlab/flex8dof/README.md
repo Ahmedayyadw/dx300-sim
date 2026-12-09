@@ -75,3 +75,11 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
   swing motor 293 bar (was 1875), boom-foot resultant 106 kN max (was 176). Final boom 35.01 deg, swing 10.00 deg.
 - Open: swing pressure 293 bar is 6 % above the 275 bar relief, because the limit acts on the drive
   torque, not on the oil-spring torque. A pressure-based relief model belongs to the hydraulic layer (P2).
+
+## Step 6 (Dec 2026): feasible commands, no overshoot (`trapref.m`, `run_08_feasible.m`)
+- Each command is a trapezoidal profile: speed limit as in step 4 AND an acceleration limit
+  a_max = 0.7 x (relief torque - gravity torque) / (M_jj + J_jj) at the start pose
+  -> swing 21.4 deg/s^2, boom 177.7 deg/s^2 (swing depends on I1, still (PH)).
+- Python check (check_feasible_python.py): swing overshoot 0.01 deg (was 2.5 deg), swing motor
+  -220 .. 204 bar (inside 275), boom -133 .. 225 bar (inside 330), boom-foot resultant 96 kN max.
+  The reliefs are never reached, so the motion is set by the command, not by saturation.
