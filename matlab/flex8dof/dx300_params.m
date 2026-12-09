@@ -31,6 +31,7 @@ end
 % swing: motor 194.5 cc/rev (official, LCA-SM SP000031); gearbox 21.968 (LCA-SM SP002028)
 % x ring/pinion ~5.9 -> total ig = 1280 rpm / 9.9 rpm ~ 129.3 (DERIVED); Vm (PH)
 Dm = 194.5e-6/(2*pi); Vm = 0.002; ig = 1280/9.9;
+p.Dm = Dm;  p.ig = ig;                              % kept for forces.m (swing motor pressure)
 k(1) = 2*p.beta*Dm^2/Vm * ig^2;
 p.k = k;  p.K = diag(k);
 
