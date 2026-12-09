@@ -1,0 +1,29 @@
+# Lab 16: plain SAC on the boom of the 8-DOF full upper-body model (dx300sim/flex8dof_env.py).
+# Every value here is saved with the run (runs/<run_id>/config.json + runs/runs.csv),
+# so results can be traced back to the exact settings.
+# Override from the command line, e.g.:
+#   python rl/00_lab_template.py seed=1 train.steps=50000 env.w_energy=0.1
+#   python rl/00_lab_template.py -m seed=0,1,2          (multirun: one run per seed)
+
+name: 16_flex8dof_sac
+seed: 0
+
+env:
+  w_energy: 0.05       # BoomEnvReal reward -(e^2 + 0.01 w^2 + w_energy u^2)
+  payload_kg: 2286.0   # full bucket (ESTIMATED density), constant
+
+train:
+  algo: sac
+  steps: 2000          # smoke-test default; real runs set this on the command line
+  device: cpu
+
+eval:
+  n_scenarios: 20      # unseen moves, metrics as Lab 15c
+  scenario_seed: 123   # unseen scenarios use a different RNG seed than training
+
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}
