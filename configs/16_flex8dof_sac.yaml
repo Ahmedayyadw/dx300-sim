@@ -9,7 +9,8 @@ name: 16_flex8dof_sac
 seed: 0
 
 env:
-  w_energy: 0.05       # BoomEnvReal reward -(e^2 + 0.01 w^2 + w_energy u^2)
+  residual: false      # true = residual SAC on the balanced PD (FlexBoomResidualEnv, as the paper's learners)
+  w_energy: 0.05       # plain: -(e^2 + 0.01 w^2 + w u^2); residual: power term w P / 271.7 kW (paper used 0.03)
   payload_kg: 2286.0   # full bucket (ESTIMATED density), constant
 
 train:

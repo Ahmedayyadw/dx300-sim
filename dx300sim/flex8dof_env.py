@@ -83,3 +83,45 @@ class FlexBoomEnv(gym.Env):
         info = {"tau_cmd": self.u_tau, "tau_cyl": float(np.mean(tau_c)), "P_W": P_W,
                 "p_boom_bar": float(max(pb))/1e5, "arm_dev_deg": math.degrees(self.x[2] - self.q0[2])}
         return self._obs(), float(reward), False, self.k >= self.max_steps, info
+
+
+class FlexBoomResidualEnv(FlexBoomEnv):
+    """Residual RL on the full model, as rl/boom_env_real_robust.py (residual=True):
+      u = clip(u_base + a, -1, 1), u_base = the PD of dx300sim/flex8dof_ctrl.py with the paper's
+      `balanced` gains (Kp 1.5, Kd 1, rl/11_points.json) and its payload estimator;
+      obs = [q2, qd2, e, int(e) dt] (integral clipped to +-1);
+      reward = -(e^2 + 0.01 w^2 + w_energy P / P_REF), P = delivered boom power of the step,
+      P_REF = Q_pump x p_relief = 271.7 kW (as the robust env).
+    With a = 0 the env runs the base PD (tests/test_flex8dof_env.py)."""
+
+    P_REF_W = 494/60e3*330e5
+    INTEG_CLIP = 1.0
+
+    def __init__(self, w_energy=0.03, base_gains=(1.5, 1.0), **kw):
+        super().__init__(w_energy=w_energy, **kw)
+        self.base_gains = base_gains
+        self.observation_space = spaces.Box(-np.inf, np.inf, (4,), np.float32)
+
+    def _obs(self):
+        return np.array([self.x[1], self.x[5], self.target - self.x[1], self.integ], dtype=np.float32)
+
+    def reset(self, seed=None, options=None):
+        self.integ = 0.0
+        obs, info = super().reset(seed=seed, options=options)
+        self.pd_base = C.EconomicalPD(self.p, kp=self.base_gains[0], kd=self.base_gains[1], estimator=True)
+        self.pd_base.reset()
+        return self._obs(), info
+
+    def step(self, action):
+        a = float(np.clip(action[0], -1, 1))
+        tau = self.pd_base(self.x, self.target, self.p)
+        tmin, tmax = F.relief_limits(self.x[:4], self.p)
+        u_base = float(np.clip(tau/tmax[1] if tau >= 0 else -tau/tmin[1], -1, 1))
+        u = float(np.clip(u_base + a, -1, 1))
+        _, _, term, trunc, info = super().step(np.array([u], dtype=np.float32))
+        self.pd_base.measured(info["tau_cyl"])
+        e, w = self.target - self.x[1], self.x[5]
+        self.integ = float(np.clip(self.integ + e*self.dt, -self.INTEG_CLIP, self.INTEG_CLIP))
+        reward = -(e**2 + 0.01*w**2 + self.w_energy*info["P_W"]/self.P_REF_W)
+        info.update(u_base=u_base, u=u)
+        return self._obs(), float(reward), term, trunc, info

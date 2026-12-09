@@ -8,6 +8,7 @@ Usage (repo root):
   python rl/16_flex8dof_sac.py                          smoke test, 2,000 steps
   python rl/16_flex8dof_sac.py train.steps=100000 seed=0
   python rl/16_flex8dof_sac.py -m train.steps=100000 seed=0,1,2
+  residual SAC (paper's learner): add  env.residual=true env.w_energy=0.03
 """
 import os
 import sys
@@ -21,12 +22,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 from dx300sim import flex8dof_ctrl as C  # noqa: E402
-from dx300sim.flex8dof_env import FlexBoomEnv  # noqa: E402
+from dx300sim.flex8dof_env import FlexBoomEnv, FlexBoomResidualEnv  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
 
 
-def evaluate(model, n, seed, w_energy, payload_kg):
-    env = FlexBoomEnv(w_energy=w_energy, payload_kg=payload_kg)
+def make_env(residual, w_energy, payload_kg):
+    cls = FlexBoomResidualEnv if residual else FlexBoomEnv
+    return cls(w_energy=w_energy, payload_kg=payload_kg)
+
+
+def evaluate(model, n, seed, w_energy, payload_kg, residual=False):
+    env = make_env(residual, w_energy, payload_kg)
     errs, energy = [], []
     for s, tg in C.scenarios(seed, n):
         obs, _ = env.reset(options={"start": s, "target": tg})
@@ -48,13 +54,14 @@ def main(cfg: DictConfig):
 
     set_global_seed(cfg.seed)
     run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
-    env = FlexBoomEnv(w_energy=cfg.env.w_energy, payload_kg=cfg.env.payload_kg)
+    env = make_env(cfg.env.residual, cfg.env.w_energy, cfg.env.payload_kg)
     env.reset(seed=cfg.seed)
     model = SAC("MlpPolicy", env, device=cfg.train.device, seed=cfg.seed, verbose=1)
     t0 = time.time()
     model.learn(total_timesteps=cfg.train.steps)
     train_s = time.time() - t0
-    m = evaluate(model, cfg.eval.n_scenarios, cfg.eval.scenario_seed, cfg.env.w_energy, cfg.env.payload_kg)
+    m = evaluate(model, cfg.eval.n_scenarios, cfg.eval.scenario_seed, cfg.env.w_energy, cfg.env.payload_kg,
+                 cfg.env.residual)
     model.save(str(run.dir / "model"))
     m["train_s"] = round(train_s, 1)
     run.finish(m)

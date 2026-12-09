@@ -27,3 +27,13 @@ def test_pd_through_env_reaches_target():
     print(f"\n200 steps: {time.perf_counter()-t0:.1f} s, final error {np.degrees(obs[2]):.4f} deg")
     assert abs(obs[2])*6.245 < 0.01                 # within 1 cm at the boom tip
     assert trunc
+
+
+def test_residual_env_api_and_zero_action_is_base_pd():
+    from dx300sim.flex8dof_env import FlexBoomResidualEnv
+    check_env(FlexBoomResidualEnv(), skip_render_check=True)
+    env = FlexBoomResidualEnv()
+    obs, _ = env.reset(seed=0, options={"start": 0.1, "target": 0.6})
+    for _ in range(env.max_steps):
+        obs, r, term, trunc, info = env.step(np.zeros(1, dtype=np.float32))
+    assert abs(obs[2])*6.245 < 0.02 and info["u"] == info["u_base"]
