@@ -17,6 +17,7 @@ train:
   algo: sac
   steps: 2000          # smoke-test default; real runs set this on the command line
   device: cpu
+  ckpt_every: 10000   # steps between saved checkpoints (runs/<run_id>/ckpt/)
 
 eval:
   n_scenarios: 20      # unseen moves, metrics as Lab 15c

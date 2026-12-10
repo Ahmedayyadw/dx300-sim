@@ -56,9 +56,13 @@ def main(cfg: DictConfig):
     run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
     env = make_env(cfg.env.residual, cfg.env.w_energy, cfg.env.payload_kg)
     env.reset(seed=cfg.seed)
+    from stable_baselines3.common.callbacks import CheckpointCallback
+
     model = SAC("MlpPolicy", env, device=cfg.train.device, seed=cfg.seed, verbose=1)
+    ckpt = CheckpointCallback(save_freq=cfg.train.get("ckpt_every", 10000), save_path=str(run.dir / "ckpt"),
+                              name_prefix="sac", save_replay_buffer=False)
     t0 = time.time()
-    model.learn(total_timesteps=cfg.train.steps)
+    model.learn(total_timesteps=cfg.train.steps, callback=ckpt)   # a stopped run keeps its last checkpoint
     train_s = time.time() - t0
     m = evaluate(model, cfg.eval.n_scenarios, cfg.eval.scenario_seed, cfg.env.w_energy, cfg.env.payload_kg,
                  cfg.env.residual)
