@@ -15,6 +15,15 @@ if isfield(p,'pins')
     VA  = AA*x + p.Vh;  VB = AB*(p.cyl(1,3) - x) + p.Vh;
     k(2) = p.beta*(AA^2/VA + AB^2/VB) * arm^2;
 end
+if isfield(p,'arm_bucket_pins') && p.arm_bucket_pins     % step 5: arm and bucket from their pins
+    [L3, a3] = arm_cyl(q(3), p);  [L4, a4] = bucket_cyl(q(4), p);
+    Ls = [L3 L4];  as = [a3 a4];  Lc = [p.pins_ab.L3_closed p.pins_ab.L4_closed];
+    for j = 1:2
+        A2 = pi/4*p.cyl(j+1,1)^2;  B2 = A2 - pi/4*p.cyl(j+1,2)^2;  s2 = p.cyl(j+1,3);
+        xj = min(max(Ls(j) - Lc(j), 0), s2);
+        k(j+2) = p.beta*(A2^2/(A2*xj + p.Vh) + B2^2/(B2*(s2 - xj) + p.Vh)) * as(j)^2;
+    end
+end
 K = diag(k);
 end
 

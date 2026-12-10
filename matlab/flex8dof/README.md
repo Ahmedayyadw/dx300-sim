@@ -105,3 +105,11 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
 - Effect (q0): k_arm 1.79e7 -> 3.76e7 N m/rad, arm-related mode 5.75 -> 7.99 Hz; on 6 unseen PD moves
   (full bucket) arm oscillation 0.97 -> 0.81 deg, worst bucket-tip error 7.7 -> 6.5 cm.
 - Off by default so Labs 15-17 stay reproducible; MATLAB mirror not done yet.
+
+## Step 5 in MATLAB + defaults (Dec 10)
+- `arm_cyl.m`, `bucket_cyl.m` (four-bar), `cyl_arms.m`; `kvec.m`, `relief_limits.m` (signed arms) and
+  `forces.m` use them; `dx300_params.m` turns the full geometry ON (`p.arm_bucket_pins = true`).
+- Check: `run_09_fullgeom.m` prints moment arms, stiffness, natural frequencies and relief limits at q0,
+  with the Python values in its header.
+- Python: full geometry is the default model too (lookup tables, same numbers as the exact linkage).
+  Pin reaction forces (main pins vs cylinder pins vs linkage): `dx300sim/flex8dof_pins.py`.

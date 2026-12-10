@@ -42,6 +42,17 @@ p.pins.thref   = atan2(-0.682, 6.208);   % boom angle of the drawing pose, about
 p.pins.B       = [0.571 -0.695];         % cylinder base on the upper structure
 p.pins.Cref    = [2.629  0.850];         % rod eye on the boom at thref
 p.pins.Lclosed = 2.010;                  % boom cylinder closed length [m] (PH)
+
+% Step 5: arm and bucket cylinder geometry (full model, default ON). Pins of the Simscape model
+% dx300_excavator, Design A (boom pins DX300, arm/bucket MathWorks defaults -> ESTIMATED).
+p.arm_bucket_pins = true;
+p.pins_ab.B2 = [1.80504051576855 4.12687305508009];  p.pins_ab.B3 = [5.7103 3.2293];
+p.pins_ab.C1 = [5.66423534711258 4.26413744604679];  p.pins_ab.C2 = [6.45282899816691 3.64176675384092];
+p.pins_ab.C3 = [7.23751289059799 1.59793868517682];  p.pins_ab.C4 = [7.59575593435569 0.933947442765286];
+p.pins_ab.E1 = [8.02253937172816 2.04405382045514];  p.pins_ab.D1 = [8.14673051743287 1.33929256596639];
+p.pins_ab.q3_ref = deg2rad(-74.49);  p.pins_ab.q4_ref = deg2rad(-16.92);
+p.pins_ab.L3_closed = arm_cyl(p.pins_ab.q3_ref, p) - p.cyl(2,3)/2;      % Design-A pose = mid-stroke (PH)
+p.pins_ab.L4_closed = bucket_cyl(p.pins_ab.q4_ref, p) - p.cyl(3,3)/2;
 p.J = diag([0.05*ig^2, 2*150*0.8^2, 150*0.7^2, 100*0.5^2]);  % actuator inertia (PH)
 p.B = diag([2e3 5e3 3e3 1e3]);                                % actuator friction (PH)
 

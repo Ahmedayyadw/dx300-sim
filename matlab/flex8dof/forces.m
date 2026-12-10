@@ -11,7 +11,7 @@ q = x(1:4); qd = x(5:8); th = x(9:12); thd = x(13:16);
 xd = dyn_flex(t,x,p);  qdd = xd(5:8);
 f.s = kvec(q,p)*(th-q) + p.D*(thd-qd);
 e = 1e-6;
-arms = [ (boomcyl(q(2)+e,p) - boomcyl(q(2)-e,p))/(2*e), p.cyl(2,4), p.cyl(3,4) ];  % arm/bucket (PH)
+arms = cyl_arms(q, p);   % boom from its pins; arm/bucket from their pins (step 5) or (PH)
 f.F = f.s(2:4)' ./ arms;
 f.p = zeros(1,3);
 for i = 1:3
