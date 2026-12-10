@@ -1,0 +1,35 @@
+# Lab 15: economical PD of the boom paper on the 8-DOF full upper-body model.
+name: 15_flex8dof_pd
+seed: 0
+
+ctrl:
+  kp: 0.8          # economical point, rl/11_points.json
+  kd: 0.8
+  estimator: true  # payload estimator of rl/10_sched_real.py (T_f 0.2 s), starts at the full bucket
+
+plant:
+  boom_losses: true   # cylinder friction + pump-flow limit, as rl/boom_env_real.py
+  arm_bucket_pins: true    # step 5 (default since Dec 10; Labs 15/15b/15c ran with false): arm/bucket cylinder geometry from the Simscape pins (ESTIMATED)
+
+move:
+  T: 10.0          # s, as the boom labs
+  dt: 0.05         # s, controller step, as the boom labs
+
+scenarios:
+  seed: 7          # 7 = the 20 original tuning moves, 123 = the 100 unseen moves
+  n: 20
+
+payloads_kg: [0.0, 2286.0]   # used when variants is empty: constant payloads (1.27 m3 x 1800 kg/m3 = full, ESTIMATED)
+# payload variants of rl/10_sched_real.py, step at t = 5 s (payload kg in the bucket, on top of 1120 kg):
+#   baseline 2286 const; fill_half 1143 -> 2286; fill 0 -> 2286; dump 2286 -> 0
+variants: []         # e.g. [baseline, fill_half, fill, dump]
+workers: 2
+relief: true
+out_csv: rl/15b_flex8dof_pd_losses.csv
+
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}
