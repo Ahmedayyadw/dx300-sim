@@ -1,0 +1,18 @@
+# Lab 18: sensitivity of the full-model results to the ESTIMATED / ASSUMED parameters.
+name: 18_flex8dof_sensitivity
+seed: 0
+factors: [0.8, 1.2]          # each parameter scaled down / up by 20 %, one at a time
+params: [lc, beta, Vh, I1, Fc_cv, J_act]   # centres of mass, oil bulk modulus, dead volumes, swing inertia,
+                                            # cylinder friction, actuator inertia
+scenarios:
+  seed: 123                  # unseen moves
+  n: 20
+payload_kg: 2286.0           # full bucket
+workers: 1
+out_csv: rl/18_flex8dof_sensitivity.csv
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}
