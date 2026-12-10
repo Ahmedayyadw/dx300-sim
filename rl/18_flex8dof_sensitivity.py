@@ -52,7 +52,8 @@ def make(param, factor, payload):
     k[0] = 2*p['beta']*p['Dm']**2/0.002*p['ig']**2
     p['k'] = k; p['K'] = np.diag(k)
     p['P'] = fd.params_vector(p)
-    M0 = fd.M(p['q0'], p['P'])
+    m_empty = p['m'].copy(); m_empty[2] = 1120.0        # params() sets the loop gains with the empty bucket
+    M0 = fd.M(p['q0'], fd.params_vector(dict(p, m=m_empty, Ic=m_empty*p['L']**2/12)))
     p['D'] = np.diag(2*0.05*np.sqrt(k*np.diag(M0)))
     p['Kp'] = 0.5*p['K']
     p['Kd'] = np.diag(2*0.9*np.sqrt(np.diag(p['Kp'])*(np.diag(p['J']) + np.diag(M0))))
