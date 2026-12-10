@@ -11,6 +11,8 @@ import numpy as np
 
 from dx300sim import flex8dof_dyn as fd
 
+_TABS = {}   # arm/bucket cylinder tables, built once per process (pins are constants)
+
 
 def params(relief=True):
     """Parameter dict, values and sources as matlab/flex8dof/dx300_params.m."""
@@ -42,7 +44,7 @@ def params(relief=True):
     # Pins: Simscape model dx300_excavator, Design A (Excavator_Pin_Locations_global.xlsx): boom pins
     # A1, A2, B1, B3 are the DX300 values, the arm/bucket pins are the MathWorks defaults -> ESTIMATED
     # (Simscape arm 2.970 m vs official 3.10 m; bucket pivot -> cutting edge 1.972 m).
-    p['arm_bucket_pins'] = False
+    p['arm_bucket_pins'] = True            # full geometry is the default model (Labs 15-17 ran with False)
     p['pins_ab'] = dict(
         B2=(1.80504051576855, 4.12687305508009), B3=(5.7103, 3.2293), C1=(5.66423534711258, 4.26413744604679),
         C2=(6.45282899816691, 3.64176675384092), C3=(7.23751289059799, 1.59793868517682),
@@ -52,6 +54,16 @@ def params(relief=True):
     # closed lengths unknown: the Design-A pose is taken as mid-stroke (as run_05), (PH)
     p['pins_ab']['L3_closed'] = arm_cyl(p['pins_ab']['q3_ref'], p)[0] - p['cyl'][1, 2]/2
     p['pins_ab']['L4_closed'] = bucket_cyl(p['pins_ab']['q4_ref'], p)[0] - p['cyl'][2, 2]/2
+    # lookup tables of length and moment arm over the reachable range (0.05 deg steps, built once), linear
+    # interpolation at run time: same numbers to < 1e-6 relative, ~10x faster than solving the
+    # four-bar linkage at every solver step (tests/test_flex8dof_forces.py)
+    g = p['pins_ab']
+    if not _TABS:
+        for key, fn, ref in (('tab3', arm_cyl, g['q3_ref']), ('tab4', bucket_cyl, g['q4_ref'])):
+            qq = ref + np.radians(np.arange(-100.0, 100.0001, 0.05))
+            vals = np.array([fn(v, p) for v in qq])
+            _TABS[key] = (qq, vals[:, 0].copy(), vals[:, 1].copy())
+    g.update(_TABS)
     p['P'] = fd.params_vector(p)
     p['q0'] = np.deg2rad([0, 30, -80, -60.])
     p['tau0'] = fd.G(p['q0'], p['P'])
@@ -103,10 +115,16 @@ def bucket_cyl(q4, p, e=1e-6):
     return L(d), (L(d + e) - L(d - e))/(2*e)
 
 
+def cyl_tab(j, qj, p):
+    """Tabulated (length, moment arm) of the arm (j = 1) or bucket (j = 2) cylinder."""
+    qq, L, a = p['pins_ab']['tab3' if j == 1 else 'tab4']
+    return float(np.interp(qj, qq, L)), float(np.interp(qj, qq, a))
+
+
 def cyl_arms(q, p):
     """Moment arms [m] of the boom, arm and bucket cylinders at pose q."""
     if p.get('arm_bucket_pins'):
-        return np.array([boom_cyl(q[1], p)[1], arm_cyl(q[2], p)[1], bucket_cyl(q[3], p)[1]])
+        return np.array([boom_cyl(q[1], p)[1], cyl_tab(1, q[2], p)[1], cyl_tab(2, q[3], p)[1]])
     return np.array([boom_cyl(q[1], p)[1], p['cyl'][1, 3], p['cyl'][2, 3]])
 
 
@@ -116,9 +134,9 @@ def kvec(q, p):
     x = min(max(L - p['Lclosed'], 0.0), s)
     k[1] = p['beta']*(AA**2/(AA*x + p['Vh']) + AB**2/(AB*(s - x) + p['Vh']))*arm**2
     if p.get('arm_bucket_pins'):
-        for j, fn, key in ((1, arm_cyl, 'L3_closed'), (2, bucket_cyl, 'L4_closed')):
+        for j, key in ((1, 'L3_closed'), (2, 'L4_closed')):
             b2, r2, s2, _ = p['cyl'][j]; A2 = math.pi/4*b2**2; B2 = A2 - math.pi/4*r2**2
-            Lj, aj = fn(q[j + 1], p)
+            Lj, aj = cyl_tab(j, q[j + 1], p)
             xj = min(max(Lj - p['pins_ab'][key], 0.0), s2)
             k[j + 1] = p['beta']*(A2**2/(A2*xj + p['Vh']) + B2**2/(B2*(s2 - xj) + p['Vh']))*aj**2
     return np.diag(k)

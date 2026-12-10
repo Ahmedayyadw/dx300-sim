@@ -9,6 +9,7 @@ Usage (repo root):
   python rl/16_flex8dof_sac.py train.steps=100000 seed=0
   python rl/16_flex8dof_sac.py -m train.steps=100000 seed=0,1,2
   residual SAC (paper's learner): add  env.residual=true env.w_energy=0.03
+  in two parts:  train.steps=50000 seed=1  then  train.steps=50000 seed=1 train.resume=runs/<id>/model.zip
 """
 import os
 import sys
@@ -26,13 +27,13 @@ from dx300sim.flex8dof_env import FlexBoomEnv, FlexBoomResidualEnv  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
 
 
-def make_env(residual, w_energy, payload_kg):
+def make_env(residual, w_energy, payload_kg, arm_bucket_pins=True):
     cls = FlexBoomResidualEnv if residual else FlexBoomEnv
-    return cls(w_energy=w_energy, payload_kg=payload_kg)
+    return cls(w_energy=w_energy, payload_kg=payload_kg, arm_bucket_pins=arm_bucket_pins)
 
 
-def evaluate(model, n, seed, w_energy, payload_kg, residual=False):
-    env = make_env(residual, w_energy, payload_kg)
+def evaluate(model, n, seed, w_energy, payload_kg, residual=False, arm_bucket_pins=True):
+    env = make_env(residual, w_energy, payload_kg, arm_bucket_pins)
     errs, energy = [], []
     for s, tg in C.scenarios(seed, n):
         obs, _ = env.reset(options={"start": s, "target": tg})
@@ -54,20 +55,33 @@ def main(cfg: DictConfig):
 
     set_global_seed(cfg.seed)
     run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
-    env = make_env(cfg.env.residual, cfg.env.w_energy, cfg.env.payload_kg)
+    env = make_env(cfg.env.residual, cfg.env.w_energy, cfg.env.payload_kg, cfg.env.arm_bucket_pins)
     env.reset(seed=cfg.seed)
     from stable_baselines3.common.callbacks import CheckpointCallback
 
-    model = SAC("MlpPolicy", env, device=cfg.train.device, seed=cfg.seed, verbose=1)
+    resume = cfg.train.get("resume")
+    if resume:   # continue a run: its model.zip (or a checkpoint) + the replay buffer saved next to it
+        model = SAC.load(resume, env=env, device=cfg.train.device)
+        rb = resume.replace("model.zip", "replay_buffer.pkl")
+        if os.path.exists(rb):
+            model.load_replay_buffer(rb)
+        print(f"resumed from {resume} at {model.num_timesteps} steps")
+    else:
+        model = SAC("MlpPolicy", env, device=cfg.train.device, seed=cfg.seed, verbose=1)
     ckpt = CheckpointCallback(save_freq=cfg.train.get("ckpt_every", 10000), save_path=str(run.dir / "ckpt"),
                               name_prefix="sac", save_replay_buffer=False)
     t0 = time.time()
-    model.learn(total_timesteps=cfg.train.steps, callback=ckpt)   # a stopped run keeps its last checkpoint
+    model.learn(total_timesteps=cfg.train.steps, callback=ckpt,   # steps added in THIS run
+                reset_num_timesteps=not resume)
     train_s = time.time() - t0
     m = evaluate(model, cfg.eval.n_scenarios, cfg.eval.scenario_seed, cfg.env.w_energy, cfg.env.payload_kg,
-                 cfg.env.residual)
+                 cfg.env.residual, cfg.env.arm_bucket_pins)
     model.save(str(run.dir / "model"))
+    model.save_replay_buffer(str(run.dir / "replay_buffer"))   # lets a later run resume
+    m["total_steps"] = int(model.num_timesteps)
     m["train_s"] = round(train_s, 1)
+    if resume:
+        m["resumed_from"] = resume
     run.finish(m)
     print(f"{run.run_id}: {m} -> {run.dir}")
 

@@ -28,11 +28,11 @@ class FlexBoomEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, w_energy=0.05, payload_kg=C.PAYLOAD_FULL_KG, payload_step=None, boom_losses=True,
-                 fine=0.005):
+                 fine=0.005, arm_bucket_pins=True):
         self.dt, self.max_steps, self.fine = 0.05, 200, fine
         self.w_energy = w_energy
         self.payload0, self.payload_step = float(payload_kg), payload_step
-        self.base = C.setup(payload_kg=0.0, relief=True, boom_losses=boom_losses)
+        self.base = C.setup(payload_kg=0.0, relief=True, boom_losses=boom_losses, arm_bucket_pins=arm_bucket_pins)
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
         self.observation_space = spaces.Box(-np.inf, np.inf, (3,), np.float32)
 

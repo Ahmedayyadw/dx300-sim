@@ -17,7 +17,7 @@ def test_static_boom_foot_force_equals_weight():
 
 
 def test_forces_match_reference_at_random_states():
-    p = F.params(relief=False); pr = ref.params()
+    p = F.params(relief=False); p['arm_bucket_pins'] = False; pr = ref.params()
     rng = np.random.default_rng(1)
     for _ in range(20):
         x = np.concatenate([np.deg2rad(rng.uniform([-90, -40, -120, -100], [90, 55, -40, 10])),
@@ -29,7 +29,7 @@ def test_forces_match_reference_at_random_states():
 
 
 def test_boom_losses_off_by_default_and_flow_limit_active():
-    p = F.params()
+    p = F.params(); assert p['arm_bucket_pins'] is True
     assert p['boom_losses'] is False
     b, r, _, _ = p['cyl'][0]; AA = np.pi/4*b**2
     w_hi = p['Q']/AA/abs(F.boom_cyl(p['q0'][1], p)[1])
@@ -58,3 +58,14 @@ def test_arm_bucket_pins_geometry():
     b, r = p['cyl'][1, :2]; AA = np.pi/4*b**2; AB = AA - np.pi/4*r**2
     assert arms[1] < 0 and abs(tmax[2] - p['relief']*AB*abs(arms[1])) < 1e-6
     assert abs(tmin[2] + p['relief']*AA*abs(arms[1])) < 1e-6
+
+
+def test_tabulated_geometry_matches_exact():
+    p = F.params()
+    rng = np.random.default_rng(2)
+    for _ in range(200):
+        q3 = p['pins_ab']['q3_ref'] + np.radians(rng.uniform(-60, 60))
+        q4 = p['pins_ab']['q4_ref'] + np.radians(rng.uniform(-60, 40))
+        for j, fn, qj in ((1, F.arm_cyl, q3), (2, F.bucket_cyl, q4)):
+            L, a = fn(qj, p); Lt, at = F.cyl_tab(j, qj, p)
+            assert abs(Lt - L) < 1e-6 and abs(at - a) < 2e-4

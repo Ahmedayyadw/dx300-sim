@@ -12,12 +12,14 @@ env:
   residual: false      # true = residual SAC on the balanced PD (FlexBoomResidualEnv, as the paper's learners)
   w_energy: 0.05       # plain: -(e^2 + 0.01 w^2 + w u^2); residual: power term w P / 271.7 kW (paper used 0.03)
   payload_kg: 2286.0   # full bucket (ESTIMATED density), constant
+  arm_bucket_pins: true   # full arm/bucket geometry (step 5); seed-0 runs of Dec 9 used false
 
 train:
   algo: sac
   steps: 2000          # smoke-test default; real runs set this on the command line
   device: cpu
   ckpt_every: 10000   # steps between saved checkpoints (runs/<run_id>/ckpt/)
+  resume: null        # path to a model.zip to continue (its replay_buffer.pkl is loaded too)
 
 eval:
   n_scenarios: 20      # unseen moves, metrics as Lab 15c
