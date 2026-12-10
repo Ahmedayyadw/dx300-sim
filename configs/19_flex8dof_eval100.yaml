@@ -1,0 +1,14 @@
+# Lab 19: evaluate trained SAC models (Lab 16) on the same 100 unseen moves as PD (15d) and BC (17).
+name: 19_flex8dof_eval100
+seed: 0
+models: []             # run dirs, e.g. [runs/20261210-124144_16_flex8dof_sac_s0]; mode read from config.json
+eval:
+  n_scenarios: 100
+  scenario_seed: 123
+out_csv: rl/19_flex8dof_eval100.csv   # appended, one row per model
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}

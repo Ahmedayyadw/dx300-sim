@@ -1,0 +1,74 @@
+"""Lab 19: final evaluation of trained Lab 16 SAC models on 100 unseen moves (seed 123, full bucket).
+
+Each model's env settings (plain/residual, w_energy, payload, pins) are read from its run's config.json,
+so the evaluation uses exactly the training environment. Same metrics as Lab 16, plus the 95th-percentile
+error, so the rows compare directly with PD (rl/15d) and BC (Lab 17 eval).
+
+Usage (repo root):
+  python rl/19_flex8dof_eval100.py "models=[runs/<id1>,runs/<id2>]"
+"""
+import csv
+import importlib.util
+import json
+import os
+import sys
+
+import hydra
+import numpy as np
+from omegaconf import DictConfig, OmegaConf
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path[:0] = [HERE, ROOT]
+
+from dx300sim import flex8dof_ctrl as C  # noqa: E402
+from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("lab16", os.path.join(HERE, "16_flex8dof_sac.py"))
+lab16 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(lab16)
+
+
+def eval_model(run_dir, n, seed):
+    from stable_baselines3 import SAC
+    cfg = json.load(open(os.path.join(ROOT, run_dir, "config.json")))
+    e = cfg["env"]
+    env = lab16.make_env(e["residual"], e["w_energy"], e["payload_kg"], e["arm_bucket_pins"])
+    model = SAC.load(os.path.join(ROOT, run_dir, "model.zip"), device="cpu")
+    errs, energy = [], []
+    for s, tg in C.scenarios(seed, n):
+        obs, _ = env.reset(options={"start": s, "target": tg})
+        done = False
+        while not done:
+            a, _ = model.predict(obs, deterministic=True)
+            obs, _, term, trunc, _ = env.step(a)
+            done = term or trunc
+        errs.append(abs(float(obs[2]))*env.p['L'][0]*100)
+        energy.append(env.energy_J/1e3)
+    er = np.array(errs)
+    return dict(run=os.path.basename(run_dir.rstrip("/")), residual=e["residual"], seed=cfg["seed"],
+                total_steps=json.load(open(os.path.join(ROOT, run_dir, "metrics.json"))).get("total_steps"),
+                n=n, err_mean_cm=float(er.mean()), err_p95_cm=float(np.percentile(er, 95)),
+                miss20_pct=100*float(np.mean(er > 20)), E_mean_kJ=float(np.mean(energy)))
+
+
+@hydra.main(version_base=None, config_path="../configs", config_name="19_flex8dof_eval100")
+def main(cfg: DictConfig):
+    set_global_seed(cfg.seed)
+    run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
+    out = os.path.join(ROOT, cfg.out_csv); summary = {}
+    for d in cfg.models:
+        r = eval_model(d, cfg.eval.n_scenarios, cfg.eval.scenario_seed)
+        new = not os.path.exists(out)
+        with open(out, "a", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(r))
+            if new:
+                w.writeheader()
+            w.writerow(r)
+        print(r, flush=True)
+        for k in ("err_mean_cm", "err_p95_cm", "miss20_pct", "E_mean_kJ"):
+            summary[f"{r['run']}_{k}"] = r[k]
+    run.finish(summary)
+
+
+if __name__ == "__main__":
+    main()
