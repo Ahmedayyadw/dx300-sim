@@ -1,0 +1,35 @@
+# Lab 21: full working cycle of the 8-DOF model (no soil forces), economical-PD family on all joints.
+name: 21_flex8dof_cycle
+seed: 0                         # deterministic simulation; kept for the run log
+plant:
+  boom_losses: true             # boom cylinder friction + boom pump-flow limit
+  relief: true
+payload_full_kg: 2286.0         # 1.27 m3 (official) x 1800 kg/m3 (ESTIMATED)
+# waypoints [deg]: swing, boom, arm, bucket; payload [kg] carried on the way TO the waypoint
+waypoints:
+  - {name: dig_start,      q_deg: [0, -5, -60, 0],      payload: 0.0}
+  - {name: dig,            q_deg: [0, -5, -105, -70],   payload: 0.0}      # arm in + curl, soil forces NOT modelled
+  - {name: lift,           q_deg: [0, 50, -100, -70],   payload: 2286.0}
+  - {name: swing_to_truck, q_deg: [90, 50, -100, -70],  payload: 2286.0}
+  - {name: dump,           q_deg: [90, 50, -70, 15],    payload: 2286.0}
+  - {name: swing_back,     q_deg: [0, -5, -60, 0],      payload: 0.0}      # swing back + lower to dig
+reference:
+  vmax: [0.40, 0.30, 0.25, 0.50]   # rad/s: swing (<1.04 = 9.9 rpm), boom/arm/bucket ~ one pump at mid moment arm
+  amax: [0.25, 0.50, 0.60, 1.00]   # rad/s^2: swing ~ relief torque / full swing inertia
+  dwell: 0.5                       # s, hold at each waypoint
+controller:
+  kp: 0.8                          # boom, economical PD (boom paper)
+  kd: 0.8
+  wn: [1.5, null, 6.0, 8.0]        # rad/s, swing / (boom = paper) / arm / bucket
+  zeta: 0.9
+sim:
+  dt: 0.05                         # control period [s]
+  fine: 0.01                       # output sample [s]
+  pin_every: 2                     # pin forces every 2nd sample
+out_prefix: rl/21_flex8dof_cycle
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}
