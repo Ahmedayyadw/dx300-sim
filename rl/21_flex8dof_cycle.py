@@ -93,8 +93,7 @@ def main(cfg: DictConfig):
     p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
     wps = OmegaConf.to_container(cfg.waypoints, resolve=True)
     ref = Y.Reference(wps, cfg.reference.vmax, cfg.reference.amax, dwell=cfg.reference.dwell)
-    ctrl = Y.CyclePD(p, kp=cfg.controller.kp, kd=cfg.controller.kd,
-                     wn=list(cfg.controller.wn), zeta=cfg.controller.zeta)
+    ctrl = Y.CyclePD(p, kp=cfg.controller.kp, kd=cfg.controller.kd)
     h = Y.run_cycle(p, ref, ctrl, dt=cfg.sim.dt, fine=cfg.sim.fine, pin_every=cfg.sim.pin_every)
     s = Y.phase_summary(h, ref)
     pre = os.path.join(ROOT, cfg.out_prefix)

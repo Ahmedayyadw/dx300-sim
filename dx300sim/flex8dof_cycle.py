@@ -94,26 +94,32 @@ class Reference:
 
 
 class CyclePD:
-    """PD + gravity feedforward on all four joints, on the measured link angles:
-        tau_i = Kp_i*(q_ref - q) + Kd_i*(qd_ref - qd) + G_i(q, payload)
+    """Controller of the cycle.
 
-    Boom: exactly the boom paper's economical PD, Kp = 0.8*K_ref and Kd = 0.8*K_ref with
-    K_ref = boom relief torque at q2 = 0 (912 kN m).
-    Swing, arm, bucket: gains from a chosen natural frequency wn [rad/s] and damping zeta on their own
-    inertia M_ii (design pose): Kp = M_ii wn^2, Kd = 2 zeta M_ii wn. (Scaling them like the boom with
-    their relief torque makes the bucket loop ~30x too stiff for a 20 Hz controller -> unstable; with the
-    boom's own 0.4 Hz the arm and bucket swing 6-12 deg during a lift. tests/test_flex8dof_cycle.py.)"""
+    Boom (joint 2): the boom paper's economical PD, sampled every dt on the measured link angle:
+        tau_2 = K_ref*(Kp*(q_ref - q) + Kd*(qd_ref - qd)) + G_2(q, payload),  K_ref = 912 kN m.
+    Swing, arm, bucket: the model's own continuous actuator position loop (flex8dof.dyn default,
+    the loop that holds these joints in Labs 15-20), now tracking the cycle:
+        tau_i = G_i(q_ref) + Kp_act,i*(th_ref - th) + Kd_act,i*(thd_ref - thd),
+        th_ref = q_ref + K(q_ref)^-1 G(q_ref)   (pre-squeezed oil spring, Lesson 9).
+    A sampled link-side PD on these light joints chatters through the stiff oil spring and lets the
+    bucket overshoot into its linkage dead point (first Lab 21 run, 14 Dec 2026)."""
 
-    def __init__(self, p, kp=0.8, kd=0.8, wn=(1.5, None, 6.0, 8.0), zeta=0.9):
+    def __init__(self, p, kp=0.8, kd=0.8):
         b, _, _, _ = p['cyl'][0]
-        k_boom = p['relief']*math.pi/4*b**2*abs(F.boom_cyl(0.0, p)[1])   # = EconomicalPD.k_ref
-        Md = np.diag(fd.M(p['q0'], p['P']))
-        self.Kp = np.array([Md[i]*wn[i]**2 if i != 1 else kp*k_boom for i in range(4)])
-        self.Kd = np.array([2*zeta*Md[i]*wn[i] if i != 1 else kd*k_boom for i in range(4)])
+        self.k_ref = p['relief']*math.pi/4*b**2*abs(F.boom_cyl(0.0, p)[1])   # = EconomicalPD.k_ref
+        self.kp, self.kd = kp, kd
 
-    def __call__(self, x, q_ref, qd_ref, p):
+    def boom(self, x, q_ref, qd_ref, p):
         q, qd = x[:4], x[4:8]
-        return self.Kp*(q_ref - q) + self.Kd*(qd_ref - qd) + fd.G(q, p['P'])
+        return self.k_ref*(self.kp*(q_ref[1] - q[1]) + self.kd*(qd_ref[1] - qd[1])) + fd.G(q, p['P'])[1]
+
+    @staticmethod
+    def actuator_loop(t, x, p, ref):
+        q_ref, qd_ref = ref(t)
+        G = fd.G(q_ref, p['P']); K = F.kvec(q_ref, p)
+        th_ref = q_ref + np.linalg.solve(K, G)
+        return G + p['Kp'] @ (th_ref - x[8:12]) + p['Kd'] @ (qd_ref - x[12:16])
 
 
 def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
@@ -123,11 +129,15 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
     G0 = fd.G(q0, p['P'])
     th0 = q0 + np.linalg.solve(F.kvec(q0, p), G0)
     x = np.concatenate([q0, np.zeros(4), th0, np.zeros(4)])
-    u = {'tau': G0.copy()}
-    tau_fn = (lambda t, xx, pp: u['tau'].copy())
+    u = {'boom': G0[1]}
+
+    def tau_fn(t, xx, pp):
+        tau = ctrl.actuator_loop(t, xx, pp, ref)
+        tau[1] = u['boom']
+        return tau
     p['tau_fn'] = tau_fn
     seg = ref.segments[0]
-    T, X, TAU, PS = [0.0], [x.copy()], [u['tau'].copy()], [p]
+    T, X, UB, PS = [0.0], [x.copy()], [u['boom']], [p]
     n = int(round(ref.T/dt))
     for k in range(n):
         t0 = k*dt
@@ -136,28 +146,28 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
             seg = s
             p = C.with_payload(p, seg['payload']); p['tau_fn'] = tau_fn
         qr, qdr = ref(t0)
-        u['tau'] = ctrl(x, qr, qdr, p)
+        u['boom'] = ctrl.boom(x, qr, qdr, p)
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',
                         t_eval=np.linspace(t0, t0 + dt, int(round(dt/fine)) + 1)[1:], rtol=1e-6, atol=1e-8)
         x = sol.y[:, -1].copy()
-        T.extend(sol.t); X.extend(sol.y.T); TAU.extend([u['tau'].copy()]*len(sol.t)); PS.extend([p]*len(sol.t))
+        T.extend(sol.t); X.extend(sol.y.T); UB.extend([u['boom']]*len(sol.t)); PS.extend([p]*len(sol.t))
     T = np.array(T); X = np.array(X)
-    return _history(T, X, TAU, PS, ref, pin_every)
+    return _history(T, X, UB, PS, ref, ctrl, pin_every)
 
 
-def _history(T, X, TAU, PS, ref, pin_every):
+def _history(T, X, UB, PS, ref, ctrl, pin_every):
     n = len(T)
     h = dict(t=T, q=X[:, :4], qd=X[:, 4:8], th=X[:, 8:12], thd=X[:, 12:16],
              q_ref=np.array([ref(t)[0] for t in T]), payload=np.array([pp['m'][2] - 1120.0 for pp in PS]))
     tip = np.empty((n, 3)); Fc = np.empty((n, 3)); pr = np.empty((n, 4)); jv = np.empty((n, 3))
     tau_app = np.empty((n, 4))
-    for i, (t, x, tau, pp) in enumerate(zip(T, X, TAU, PS)):
+    for i, (t, x, ub, pp) in enumerate(zip(T, X, UB, PS)):
         r, z = F.tip(x[:4], pp)
         tip[i] = (r*math.cos(x[0]), r*math.sin(x[0]), z)
         _, Fi, pri, dps, R = F.forces(t, x, pp)
         Fc[i] = Fi; pr[i, :3] = pri/1e5; pr[i, 3] = dps/1e5; jv[i] = R[:, 2]/1e3
-        tmin, tmax = F.relief_limits(x[:4], pp)
-        ta = np.clip(tau, tmin, tmax)
+        ta = ctrl.actuator_loop(t, x, pp, ref); ta[1] = ub          # as dyn(): command ...
+        tmin, tmax = F.relief_limits(x[:4], pp); ta = np.clip(ta, tmin, tmax)   # ... relief cap
         if pp.get('boom_losses'):
             ta = ta.copy(); ta[1] -= F.boom_losses(x[:4], x[13], pp)
         tau_app[i] = ta
