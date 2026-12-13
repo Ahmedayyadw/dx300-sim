@@ -28,6 +28,15 @@ from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
 COL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#8a6dd8']
 
 
+def spread(ys, gap):
+    """Label positions near ys, at least `gap` apart (keeps the order of the values)."""
+    order = np.argsort(ys); out = np.array(ys, float)
+    for k in range(1, len(order)):
+        i, j = order[k], order[k - 1]
+        out[i] = max(out[i], out[j] + gap)
+    return out
+
+
 def figures(h, ref, prefix):
     import matplotlib
     matplotlib.use("Agg")
@@ -47,8 +56,9 @@ def figures(h, ref, prefix):
             ax.spines[sp].set_visible(False)
         ax.grid(axis='y', color='#ececec', lw=0.6)
 
-    def endlabel(ax, y, lab, dy=0.0):
-        ax.text(t[-1] + 0.15, y[-1] + dy, lab, fontsize=8, va='center', color='#1f1f1f')
+    def endlabels(ax, ends, labs, gap):
+        for y, lab in zip(spread(ends, gap), labs):
+            ax.text(t[-1] + 0.15, y, lab, fontsize=8, va='center', color='#1f1f1f')
 
     # 1 motion: joint angles + tip height
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(7.2, 5.2), sharex=True, gridspec_kw={'height_ratios': [2, 1]})
@@ -56,7 +66,7 @@ def figures(h, ref, prefix):
     for j in range(4):
         a1.plot(t, np.degrees(h['q_ref'][:, j]), color=COL[j], lw=0.9, ls='--')
         a1.plot(t, np.degrees(h['q'][:, j]), color=COL[j], lw=1.6)
-        endlabel(a1, np.degrees(h['q'][:, j]), names[j])
+    endlabels(a1, [np.degrees(h['q'][-1, j]) for j in range(4)], names, 11)
     a1.set_ylabel('Joint angle [deg]'); phases(a1); style(a1)
     a1.text(0.01, 0.02, 'solid: actual   dashed: reference', transform=a1.transAxes, fontsize=7, color='#5f5f5f')
     a2.plot(t, h['tip'][:, 2], color='#1f1f1f', lw=1.6); a2.axhline(0, color='#9c9c9c', lw=0.8)
@@ -68,7 +78,7 @@ def figures(h, ref, prefix):
     labs = ['boom cylinders', 'arm cylinder', 'bucket cylinder', 'swing motor']
     for j in range(4):
         ax.plot(t, np.abs(h['pressure_bar'][:, j]), color=COL[j], lw=1.4)
-        endlabel(ax, np.abs(h['pressure_bar'][:, j]), labs[j], dy=[0, 8, -8, 0][j])
+    endlabels(ax, [abs(h['pressure_bar'][-1, j]) for j in range(4)], labs, 18)
     ax.axhline(330, color='#9c9c9c', lw=0.8, ls='--'); ax.text(0.3, 334, 'relief 330 bar', fontsize=7, color='#5f5f5f')
     ax.set_ylabel('|Pressure| [bar]'); ax.set_xlabel('Time [s]'); phases(ax); style(ax)
     fig.tight_layout(); fig.subplots_adjust(right=0.84); fig.savefig(prefix + '_pressures.png', dpi=200); plt.close(fig)
@@ -77,10 +87,11 @@ def figures(h, ref, prefix):
     fig, ax = plt.subplots(figsize=(7.2, 3.8))
     keys = [('boom_cyl', 'boom cylinders'), ('A', 'boom-foot pin A1'), ('B3', 'boom-arm pin B3'),
             ('arm_cyl', 'arm cylinder'), ('C4', 'arm-bucket pin C4'), ('bkt_cyl', 'bucket cylinder')]
+    ends = []
     for (k, lab), c in zip(keys, COL):
         y = h['pins_kN'][k]; m = ~np.isnan(y)
-        ax.plot(t[m], y[m], color=c, lw=1.4)
-        ax.text(t[m][-1] + 0.15, y[m][-1], lab, fontsize=8, va='center', color='#1f1f1f')
+        ax.plot(t[m], y[m], color=c, lw=1.4); ends.append(y[m][-1])
+    endlabels(ax, ends, [lab for _, lab in keys], 24)
     ax.set_ylabel('Force [kN]'); ax.set_xlabel('Time [s]'); phases(ax); style(ax)
     fig.tight_layout(); fig.subplots_adjust(right=0.82); fig.savefig(prefix + '_pins.png', dpi=200); plt.close(fig)
 
