@@ -28,3 +28,5 @@ if ~exist('show_plots', 'var') || show_plots
     subplot(1,3,3); plot(R(:,1), R(:,9:10), 'o-', 'LineWidth', 1.4); grid on;
     xlabel('speed factor'); ylabel('energy per cycle [kJ]'); legend('drive', 'recoverable', 'Location', 'northwest');
 end
+
+if exist('light_figures', 'file'), light_figures; end

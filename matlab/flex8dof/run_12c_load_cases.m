@@ -196,3 +196,5 @@ if do_plots
     plot(rad2deg(q2e([1 end])), [519.4 519.4], 'k--'); xlabel('boom q2 [deg]'); ylabel('pin force [kN]');
     legend('A1', 'B3', 'Lab 21 cycle peak A1', 'Location', 'southwest'); title('LC8 boom cylinder at relief');
 end
+
+if exist('light_figures', 'file'), light_figures; end

@@ -69,3 +69,5 @@ for i = 1:step:N
     if make_video, writeVideo(vw, getframe(fig)); else, pause(fine*step/speed); end
 end
 if make_video, close(vw); fprintf('video written: lab21_cycle_3d.avi\n'); end
+
+if exist('light_figures', 'file'), light_figures; end

@@ -43,3 +43,5 @@ if ~exist('do_plots', 'var') || do_plots
         sgtitle_compat(cases(c).name);
     end
 end
+
+if exist('light_figures', 'file'), light_figures; end

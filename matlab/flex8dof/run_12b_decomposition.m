@@ -49,3 +49,5 @@ if ~exist('do_plots', 'var') || do_plots
     end
     xlabel('Time [s]');
 end
+
+if exist('light_figures', 'file'), light_figures; end

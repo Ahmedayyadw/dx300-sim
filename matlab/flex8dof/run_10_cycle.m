@@ -105,3 +105,5 @@ if do_plots
            'arm-bucket pin C4', 'bucket cylinder', 'Location', 'eastoutside');
 end
 
+
+if exist('light_figures', 'file'), light_figures; end
