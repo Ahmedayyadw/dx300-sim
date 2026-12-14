@@ -6,6 +6,7 @@ pos.A = [0 0];  pos.A2 = g.LOC.A2;
 for n = {'B1','B2','B3'},      pos.(n{1}) = rot2(ph1, g.LOC.(n{1}));               end
 for n = {'C1','C2','C3','C4'}, pos.(n{1}) = pos.B3 + rot2(ph2, g.LOC.(n{1}));      end
 pos.D1 = pos.C4 + rot2(ph3, g.LOC.D1);
+pos.D2 = pos.C4 + rot2(ph3, g.LOC.D2);
 v = pos.D1 - pos.C3;  dd = norm(v);
 a = (g.L_rocker^2 - g.L_link^2 + dd^2)/(2*dd);  h = sqrt(max(g.L_rocker^2 - a^2, 0));
 m = pos.C3 + a*v/dd;  n = [-v(2) v(1)]/dd;

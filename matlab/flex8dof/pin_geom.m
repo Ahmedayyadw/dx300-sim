@@ -16,6 +16,7 @@ g.LOC.A2 = P.A2 - P.A1;
 for n = {'B1','B2','B3'},      g.LOC.(n{1}) = loc(n{1},'A1',g.REF.boom);  end
 for n = {'C1','C2','C3','C4'}, g.LOC.(n{1}) = loc(n{1},'B3',g.REF.arm);   end
 g.LOC.D1 = loc('D1','C4',g.REF.bucket);
+g.LOC.D2 = loc('D2','C4',g.REF.bucket);          % bucket tip (teeth)
 g.LOC.E1_arm = loc('E1','B3',g.REF.arm);          % design-pose E1 on the arm, picks the branch
 g.L_rocker = norm(P.E1 - P.C3);  g.L_link = norm(P.E1 - P.D1);
 g.P = P;

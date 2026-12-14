@@ -126,3 +126,7 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
 - Checked in GNU Octave 2026-12-14: start-pose pin forces = Python (A1 218.8, boom cylinders 259.9,
   B3 36.7, C4 15.0 kN); cycle pressures and energy identical to Python, pin-force peaks within
   0.1-3 kN (Python samples the pins every 2nd step); `run_09_fullgeom.m` = Python.
+- `run_11_cycle_3d.m`: 3D animation of the Lab 21 cycle (uses the run_10_cycle workspace): machine
+  from the pin geometry, swing rotation, cylinders coloured by pressure, live phase / pressure / pin A1
+  force in the title; `make_video = true` writes lab21_cycle_3d.avi. Body boxes and truck are for
+  orientation only. Frames checked in Octave (qt toolkit) 2026-12-14. Helper: `draw_box.m`.
