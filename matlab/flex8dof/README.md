@@ -113,3 +113,16 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
   with the Python values in its header.
 - Python: full geometry is the default model too (lookup tables, same numbers as the exact linkage).
   Pin reaction forces (main pins vs cylinder pins vs linkage): `dx300sim/flex8dof_pins.py`.
+
+## Lab 21 in MATLAB: full working cycle with all forces (Dec 14)
+- `run_10_cycle.m`: dig -> lift -> swing to truck -> dump -> swing back (23.9 s, full bucket from the
+  lift to the dump, no soil forces). Prints peak pressures and pin forces per phase next to the Python
+  results (header) and plots angles + tip height, pressures, pin and cylinder forces.
+- New helpers: `cycle_ref.m`, `cycle_eval.m` (waypoint paths), `cycle_tau.m` (controller),
+  `pin_geom.m`, `pin_positions.m`, `pin_forces.m` (pin forces, Lesson 11), `boom_losses.m`,
+  `with_payload.m`, `phase_lines.m`.
+- `dyn_flex.m`: optional `p.tau_fn` (custom controller) and `p.boom_losses`; `forces.m` also returns
+  `f.acc`. Both optional, the earlier scripts give the same numbers.
+- Checked in GNU Octave 2026-12-14: start-pose pin forces = Python (A1 218.8, boom cylinders 259.9,
+  B3 36.7, C4 15.0 kN); cycle pressures and energy identical to Python, pin-force peaks within
+  0.1-3 kN (Python samples the pins every 2nd step); `run_09_fullgeom.m` = Python.
