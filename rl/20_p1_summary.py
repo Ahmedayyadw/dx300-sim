@@ -8,6 +8,7 @@ The residual energy weight is not stored in the Lab 19 csv, so the w_energy = 0.
 below by run id (trained on the laptop, Dec 10-11). All other residual runs used the default 0.05.
 
 Usage (repo root):  python rl/20_p1_summary.py
+       python rl/20_p1_summary.py --pd 15e_flex8dof_pd_relief3236.csv --eval 19b_flex8dof_eval100_relief3236.csv --suffix _relief3236
 Outputs: rl/20_p1_summary.csv, rl/20_p1_energy_accuracy.png / .pdf
 """
 import csv
@@ -26,14 +27,17 @@ STYLE = {"Economical PD": ("#257de0", "s"), "Residual SAC, w=0.05": ("#f47230", 
          "Residual SAC, w=0.2": ("#00b894", "D"), "Plain SAC": ("#f2a600", "^"), "BC": ("#ee7fac", "v")}
 
 
+PD_CSV, EVAL_CSV, SUFFIX = "15d_flex8dof_pd_pins_new100.csv", "19_flex8dof_eval100.csv", ""
+
+
 def groups():
     g = {k: [] for k in STYLE}
-    pd = [r for r in csv.DictReader(open(os.path.join(HERE, "15d_flex8dof_pd_pins_new100.csv")))
+    pd = [r for r in csv.DictReader(open(os.path.join(HERE, PD_CSV)))
           if r["variant"] == "baseline"]
     e = np.array([float(r["err_boomtip_cm"]) for r in pd])
     g["Economical PD"].append(dict(err=e.mean(), p95=np.percentile(e, 95), miss=100*np.mean(e > 20),
                                    E=np.mean([float(r["E_mech_kJ"]) for r in pd]), seed="-"))
-    for r in csv.DictReader(open(os.path.join(HERE, "19_flex8dof_eval100.csv"))):
+    for r in csv.DictReader(open(os.path.join(HERE, EVAL_CSV))):
         if r["total_steps"] != "100000":
             continue          # the 80k backup of residual seed 0 is not used
         k = "Plain SAC" if r["residual"] == "False" else (
@@ -58,7 +62,7 @@ def main():
         rows.append(dict(controller=k, n_seeds=len(v), miss_pct=a["miss"].mean(), miss_sd=sd(a["miss"]),
                          err_cm=a["err"].mean(), err_sd=sd(a["err"]), p95_cm=a["p95"].mean(),
                          E_kJ=a["E"].mean(), E_sd=sd(a["E"]), dE_vs_PD_pct=100*(a["E"].mean()/E_pd - 1)))
-    with open(os.path.join(HERE, "20_p1_summary.csv"), "w", newline="") as fh:
+    with open(os.path.join(HERE, f"20_p1_summary{SUFFIX}.csv"), "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader()
         w.writerows([{k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()} for r in rows])
     print(f"{'controller':22s} {'n':>2s} {'miss %':>13s} {'err cm':>13s} {'p95 cm':>7s} {'E kJ':>13s} {'dE %':>6s}")
@@ -101,9 +105,16 @@ def main():
     ax.grid(axis="y", color="#e6e6e6", lw=0.6, which="major")
     fig.tight_layout(pad=0.3)
     for ext in ("png", "pdf"):
-        fig.savefig(os.path.join(HERE, f"20_p1_energy_accuracy.{ext}"), dpi=300)
-    print("figure: rl/20_p1_energy_accuracy.png / .pdf")
+        fig.savefig(os.path.join(HERE, f"20_p1_energy_accuracy{SUFFIX}.{ext}"), dpi=300)
+    print(f"figure: rl/20_p1_energy_accuracy{SUFFIX}.png / .pdf")
 
 
 if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="P1 summary table + figure")
+    ap.add_argument("--pd", default=PD_CSV, help="Lab 15 PD csv (variant baseline, 100 moves)")
+    ap.add_argument("--eval", default=EVAL_CSV, help="Lab 19 SAC evaluation csv")
+    ap.add_argument("--suffix", default="", help="suffix of the output files")
+    a = ap.parse_args()
+    PD_CSV, EVAL_CSV, SUFFIX = a.pd, a.eval, a.suffix
     main()
