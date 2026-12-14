@@ -33,7 +33,9 @@ def params(relief=True):
     p['B'] = np.diag([2e3, 5e3, 3e3, 1e3])
     p['thref'] = math.atan2(-0.682, 6.208); p['Bpin'] = np.array([0.571, -0.695])
     p['Cref'] = np.array([2.629, 0.850]); p['Lclosed'] = 2.010
-    p['relief'] = 330e5; p['relief_swing'] = 275e5; p['sat'] = relief
+    # main relief 330 kgf/cm2 = 323.6 bar (DX300LCA brochure, "Working, Travel - 330 kg/cm2"); until
+    # 14 Dec 2026 this was 330 bar (2 % high). Reproduce older runs with p['relief'] = 330e5.
+    p['relief'] = 330*0.980665e5; p['relief_swing'] = 275e5; p['sat'] = relief
     # boom cylinder losses, as rl/boom_env_real.py (Lab 10a); off by default
     p['boom_losses'] = False
     p['Fc'] = 1900.0; p['cv'] = 2500.0          # Coulomb [N], viscous [N s/m], ESTIMATED (Li 2020 scaled)

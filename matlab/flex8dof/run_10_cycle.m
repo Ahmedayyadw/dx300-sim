@@ -14,7 +14,7 @@
 %   energy: drive 453.3 kJ, recoverable 293.0 kJ, cycle 23.86 s
 if ~exist('do_plots', 'var'), do_plots = true; end
 p = dx300_params();
-p.relief = 330e5;  p.relief_swing = 275e5;  p.sat = true;
+p.relief = 330*0.980665e5;  p.relief_swing = 275e5;  p.sat = true;   % 330 kgf/cm2 = 323.6 bar
 p.boom_losses = true;  p.Fc = 1900;  p.cv = 2500;  p.v_eps = 1e-3;     % boom friction (ESTIMATED)
 p.Q = 494/60e3;  p.c_flow = 1e8;                                        % pump flow (official), throttle
 pay = 1.27*1800;                                                        % full bucket [kg]
