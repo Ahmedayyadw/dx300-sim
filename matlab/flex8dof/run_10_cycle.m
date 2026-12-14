@@ -22,7 +22,8 @@ wps = struct('name',   {'dig_start', 'dig', 'lift', 'swing_to_truck', 'dump', 's
              'q_deg',  {[0 -5 -60 0], [0 -5 -105 -70], [0 50 -100 -70], [90 50 -100 -70], ...
                         [90 50 -70 0], [0 -5 -60 0]}, ...
              'payload', {0, 0, pay, pay, pay, 0});
-ref = cycle_ref(wps, [0.40 0.30 0.25 0.50], [0.25 0.50 0.60 1.00], 0.5);
+if ~exist('speed_factor', 'var'), speed_factor = 1; end                 % run_12d_speed.m sets 0.5 / 1 / 1.5
+ref = cycle_ref(wps, speed_factor*[0.40 0.30 0.25 0.50], speed_factor^2*[0.25 0.50 0.60 1.00], 0.5);
 g = pin_geom();
 k_ref = p.relief*pi/4*p.cyl(1,1)^2*abs(boom_arm(0, p));               % 912 kN m (boom paper)
 dt = 0.05;  fine = 0.01;  m_sub = round(dt/fine);
