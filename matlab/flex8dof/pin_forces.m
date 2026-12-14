@@ -24,5 +24,6 @@ R_A  = ma(1,:) + R_B3 - F_B1 - F_B2;
 f.A = R_A;  f.B3 = R_B3;  f.C4 = R_C4;
 f.boom_cyl = F_B1;  f.arm_cyl = F_C1;  f.bkt_cyl = Fc(3)*u_k;
 f.rocker_C3 = F_C3;  f.link_D1 = F_D1;
+f.acc = fr.acc(:,[1 3]);                 % COM accelerations in the plane (r, z)
 f.resultant = fr.R(:,[1 3]);  f.F = Fc;  f.p = fr.p;  f.dps = fr.dps;
 end
