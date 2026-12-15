@@ -122,8 +122,10 @@ class CyclePD:
         return G + p['Kp'] @ (th_ref - x[8:12]) + p['Kd'] @ (qd_ref - x[12:16])
 
 
-def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
-    """Simulate the cycle. p: model params (payload is set per segment from ref.segments)."""
+def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None):
+    """Simulate the cycle. p: model params (payload is set per segment from ref.segments).
+    soil: optional bucket_soil.SoilContact (Lab 25): soil force on the bucket during the 'dig' segment, held over
+    each control step; the soil it collects becomes the payload of the loaded segments."""
     q0, _ = ref(0.0)
     p = C.with_payload(p, ref.segments[0]['payload'])
     G0 = fd.G(q0, p['P'])
@@ -144,7 +146,14 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
         s = ref.segment_at(t0 + 1e-9)
         if s is not seg:
             seg = s
-            p = C.with_payload(p, seg['payload']); p['tau_fn'] = tau_fn
+            pay = seg['payload'] if (soil is None or seg['payload'] <= 0) else soil.m_s
+            p = C.with_payload(p, pay); p['tau_fn'] = tau_fn
+        if soil is not None:
+            p = dict(p)
+            if seg['name'] == 'dig':
+                p['tau_ext'] = soil.step(x, ref(t0)[1], p, dt)
+            else:
+                p.pop('tau_ext', None)
         qr, qdr = ref(t0)
         u['boom'] = ctrl.boom(x, qr, qdr, p)
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',

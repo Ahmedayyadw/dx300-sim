@@ -1,0 +1,5 @@
+phase,duration_s,E_drive_kJ,E_regen_kJ,p_peak_boom_arm_bucket_swing_bar
+dig,3.76,72.7,9.4,85 / 57 / 41 / 0
+lift_swing,5.56,211.7,17.6,93 / 40 / 20 / 181
+dump,3.14,32.7,2.7,111 / 68 / 18 / 49
+swing_back,5.56,29.6,232.6,114 / 77 / 21 / 238

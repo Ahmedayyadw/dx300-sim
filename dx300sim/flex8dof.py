@@ -14,9 +14,16 @@ from dx300sim import flex8dof_dyn as fd
 _TABS = {}   # arm/bucket cylinder tables, built once per process (pins are constants)
 
 
-def params(relief=True):
-    """Parameter dict, values and sources as matlab/flex8dof/dx300_params.m."""
-    p = dict(g=9.81, r0=0.60, z0=2.00, I1=6.0e4, beta=1.5e9, Vh=0.003)
+def params(relief=True, foot=(0.120, 1.85)):
+    """Parameter dict, values and sources as matlab/flex8dof/dx300_params.m.
+    foot = boom foot pin (r0, z0) [m]; (0.60, 2.00) reproduces the runs before 15 Dec 2026."""
+    # boom foot pin r0 (from the swing axis), z0 (above ground): Shahna et al. 2026, Preprints.org 202610.1019,
+    # DX300LC-5 (same 6.245 m boom / 3.1 m arm front), o = (0.120, 1.85) m; independently identified from the
+    # official DX300LCA working range in Lab 23 as (0.101, 1.761) m. Until 15 Dec 2026: r0 0.60, z0 2.00 (PH).
+    p = dict(g=9.81, r0=foot[0], z0=foot[1], I1=6.0e4, beta=1.5e9, Vh=0.003)
+    # arm / bucket joint limits [deg] (relative angles), same preprint (theta_a, theta_k); used by the
+    # working-range check (rl/23_working_range.py), not by the dynamics
+    p['q3_lim_deg'] = (-160.0, -30.0); p['q4_lim_deg'] = (-145.0, 47.0)
     p['L'] = np.array([6.245, 3.10, 1.60]); p['lc'] = np.array([2.90, 1.30, 0.70])
     p['m'] = np.array([2330., 1050., 1120.]); p['Ic'] = p['m']*p['L']**2/12
     p['cyl'] = np.array([[0.140*2**.5, 0.095*2**.5, 1.440, 0.80],
@@ -184,7 +191,10 @@ def dyn(t, x, p):
     tau = actuator_torque(t, x, p)
     if p.get('boom_losses'):
         tau = tau.copy(); tau[1] -= boom_losses(q, thd[1], p)
-    qdd = np.linalg.solve(fd.M(q, p['P']), s - fd.h(q, qd, p['P']) - fd.G(q, p['P']))
+    rhs = s - fd.h(q, qd, p['P']) - fd.G(q, p['P'])
+    if 'tau_ext' in p:                       # external link torques, e.g. soil on the bucket (Lab 25)
+        rhs = rhs + p['tau_ext']
+    qdd = np.linalg.solve(fd.M(q, p['P']), rhs)
     thdd = (tau - p['B'] @ thd - s)/np.diag(p['J'])
     return np.concatenate([qd, qdd, thd, thdd])
 

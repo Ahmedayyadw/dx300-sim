@@ -10,7 +10,8 @@ from dx300sim import flex8dof_dyn as fd
 
 
 def run_step6():
-    p = F.params(relief=True); p['arm_bucket_pins'] = False   # MATLAB run_08 has no arm/bucket pins
+    p = F.params(relief=True, foot=(0.60, 2.00))   # MATLAB run_08 reference: old boom-foot placeholder
+    p['arm_bucket_pins'] = False                    # MATLAB run_08 has no arm/bucket pins
     p['relief'] = 330e5                                         # run_08 reference values use 330 bar
     M0 = fd.M(p['q0'], p['P']); _, tmax = F.relief_limits(p['q0'], p)
     a_s = 0.7*tmax[0]/(M0[0, 0] + p['J'][0, 0]); a_b = 0.7*(tmax[1] - p['tau0'][1])/(M0[1, 1] + p['J'][1, 1])

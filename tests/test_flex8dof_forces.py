@@ -17,7 +17,7 @@ def test_static_boom_foot_force_equals_weight():
 
 
 def test_forces_match_reference_at_random_states():
-    p = F.params(relief=False); p['arm_bucket_pins'] = False; pr = ref.params()
+    p = F.params(relief=False, foot=(0.60, 2.00)); p['arm_bucket_pins'] = False; pr = ref.params()   # reference port: old foot
     rng = np.random.default_rng(1)
     for _ in range(20):
         x = np.concatenate([np.deg2rad(rng.uniform([-90, -40, -120, -100], [90, 55, -40, 10])),

@@ -79,3 +79,63 @@ def dig_forces(ref, p, soil_key, width=S.BUCKET_WIDTH_M, dt=0.01, seg_name="dig"
                                 np.linalg.norm(F_ext + F_w), tau[0], tau[1], tau[2], *use)):
             out[k].append(float(val))
     return {k: np.array(v) for k, v in out.items()}
+
+
+def fee_table(soil, width, alphas_deg=np.arange(10.0, 90.01, 1.0), depths=np.arange(0.0, 1.001, 0.01)):
+    """Vectorised FEE (same equations as soil.fee_force, critical beta per (alpha, d)): P[alpha, d] [N]."""
+    ph, de = math.radians(soil.phi_deg), math.radians(soil.delta_deg)
+    a = np.radians(alphas_deg)[:, None, None]; d = depths[None, :, None]
+    b = np.radians(np.linspace(5.0, 85.0, 400))[None, None, :]
+    den = np.cos(a + de) + np.sin(a + de)/np.tan(b + ph)
+    cot_a, cot_b, cot_bp = 1/np.tan(a), 1/np.tan(b), 1/np.tan(b + ph)
+    Ng = (cot_a + cot_b)/2/den; Nc = (1 + cot_b*cot_bp)/den; Na = (1 - cot_a*cot_bp)/den
+    P = (soil.rho*S.G*d**2*Ng + soil.c*d*Nc + soil.ca*d*Na)*width
+    P = np.where((den > 0) & (b + ph < math.pi/2 + math.radians(40)), P, np.inf)
+    return alphas_deg, depths, P.min(axis=2)
+
+
+class SoilContact:
+    """Soil on the bucket inside the closed-loop cycle (Lab 25), same five components as dig_forces().
+    Held over each control step: at the start of the step the state gives depth, travel direction and rake
+    angle; the fill volume and the soil mass are integrated from the actual tip motion. Travel direction
+    falls back to the reference tip velocity when the bucket is stalled, so the resistance never pushes the
+    bucket backwards (it only opposes the commanded digging motion)."""
+
+    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M):
+        self.key, self.soil, self.width = soil_key, S.SOILS[soil_key], width
+        self.al, self.dp, self.P = fee_table(self.soil, width)
+        self.z_surf = None; self.V = 0.0; self.v_prev = None; self.log = []
+
+    @property
+    def m_s(self):
+        return self.soil.rho*self.V
+
+    def fee(self, d, alpha):
+        i = int(np.clip(round(alpha - self.al[0]), 0, len(self.al) - 1))
+        j = min(d/(self.dp[1] - self.dp[0]), len(self.dp) - 1.001); j0 = int(j); f = j - j0
+        return (1 - f)*self.P[i, j0] + f*self.P[i, j0 + 1]
+
+    def step(self, x, qd_ref, p, dt):
+        q, qd = x[:4], x[4:8]
+        tip, piv, J = kin(q, p)
+        if self.z_surf is None:
+            self.z_surf = tip[1]
+        v = J @ qd[1:4]; v_ref = J @ qd_ref[1:4]
+        u = v if np.linalg.norm(v) > 0.05 else v_ref
+        u = u/np.linalg.norm(u) if np.linalg.norm(u) > 1e-6 else np.array([-1.0, 0.0])
+        a = (v - self.v_prev)/dt if self.v_prev is not None else np.zeros(2); self.v_prev = v
+        d = max(self.z_surf - tip[1], 0.0)
+        self.V = min(self.V + self.width*d*float(np.linalg.norm(v))*dt, BUCKET_CAPACITY_M3)
+        bl = (piv - tip)/np.linalg.norm(piv - tip)
+        alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1)))); alpha_c = min(max(alpha, 10.0), 90.0)
+        Pc = self.fee(d, alpha_c) if d > 0 else 0.0
+        de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)
+        F_cut = -Pc*math.sin(ar + de)*u + Pc*math.cos(ar + de)*np.array([0.0, -1.0])
+        F_w = self.m_s*S.G*np.array([0.0, -1.0]); F_in = -self.m_s*a
+        F_fr = -math.tan(de)*self.m_s*S.G*u if d > 0 else np.zeros(2)
+        F_pen = -SIGMA_PEN_PA[self.key]*TEETH_AREA_M2*u if d > 0 else np.zeros(2)
+        Fx = F_cut + F_w + F_in + F_fr + F_pen
+        self.log.append(dict(d=d, V=self.V, F_cut=np.linalg.norm(F_cut), F_w=np.linalg.norm(F_w),
+                             F_in=np.linalg.norm(F_in), F_fr=np.linalg.norm(F_fr), F_pen=np.linalg.norm(F_pen),
+                             F_tot=np.linalg.norm(Fx)))
+        return np.concatenate([[0.0], J.T @ Fx])
