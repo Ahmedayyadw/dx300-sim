@@ -1,0 +1,4 @@
+soil,d_max_m,fill_m3,fill_factor,m_soil_kg,F_cut_peak_kN,F_w_peak_kN,F_in_peak_kN,F_fr_peak_kN,F_pen_peak_kN,F_tot_peak_kN,total_vs_bucket_iso,relief_use_boom,relief_use_arm,relief_use_bucket
+sand,0.356,1.167,0.919,1867.592,7.916,18.321,7.357,7.033,7.5,28.598,0.152,0.414,0.331,0.148
+clay,0.356,1.167,0.919,2101.041,65.451,20.611,8.277,4.758,11.25,78.262,0.416,0.837,1.264,0.663
+gravel,0.356,1.167,0.919,2217.766,20.196,21.756,8.737,11.085,22.5,47.764,0.254,0.629,0.77,0.384
