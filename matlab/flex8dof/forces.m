@@ -27,6 +27,7 @@ for i = 1:3
     zdd = dz*qdd(2:4) + ((dz2-dz)/e)*qd(2:4);
     acc(i,:) = [rdd - r*w1^2, r*a1 + 2*rd*w1, zdd];
 end
+f.acc = acc;                 % COM accelerations (radial, tangential, vertical), for pin_forces.m
 f.R = zeros(3,3);
 for j = 1:3
     for i = j:3

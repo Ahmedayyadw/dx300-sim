@@ -113,3 +113,42 @@ Use the spring twist / oscillation as signals for fault detection (Stage 4) and 
   with the Python values in its header.
 - Python: full geometry is the default model too (lookup tables, same numbers as the exact linkage).
   Pin reaction forces (main pins vs cylinder pins vs linkage): `dx300sim/flex8dof_pins.py`.
+
+## Lab 21 in MATLAB: full working cycle with all forces (Dec 14)
+- `run_10_cycle.m`: dig -> lift -> swing to truck -> dump -> swing back (23.9 s, full bucket from the
+  lift to the dump, no soil forces). Prints peak pressures and pin forces per phase next to the Python
+  results (header) and plots angles + tip height, pressures, pin and cylinder forces.
+- New helpers: `cycle_ref.m`, `cycle_eval.m` (waypoint paths), `cycle_tau.m` (controller),
+  `pin_geom.m`, `pin_positions.m`, `pin_forces.m` (pin forces, Lesson 11), `boom_losses.m`,
+  `with_payload.m`, `phase_lines.m`.
+- `dyn_flex.m`: optional `p.tau_fn` (custom controller) and `p.boom_losses`; `forces.m` also returns
+  `f.acc`. Both optional, the earlier scripts give the same numbers.
+- Checked in GNU Octave 2026-12-14: start-pose pin forces = Python (A1 218.8, boom cylinders 259.9,
+  B3 36.7, C4 15.0 kN); cycle pressures and energy identical to Python, pin-force peaks within
+  0.1-3 kN (Python samples the pins every 2nd step); `run_09_fullgeom.m` = Python.
+- `run_11_cycle_3d.m`: 3D animation of the Lab 21 cycle (uses the run_10_cycle workspace): machine
+  from the pin geometry, swing rotation, cylinders coloured by pressure, live phase / pressure / pin A1
+  force in the title; `make_video = true` writes lab21_cycle_3d.avi. Body boxes and truck are for
+  orientation only. Frames checked in Octave (qt toolkit) 2026-12-14. Helper: `draw_box.m`.
+
+## Force atlas: design checks of the front attachment (Dec 14)
+`run_12_force_atlas.m` runs everything; each part also runs alone. All checked in GNU Octave against
+Python (identical numbers) before release.
+- DC1 `run_12a_fbd.m`: free-body diagrams of boom, arm, bucket at rest and at the worst cycle instant
+  (sum of forces on every link 0.000 kN). Helpers `link_loads.m`, `fbd_plot.m`, `sgtitle_compat.m`.
+- DC2 `run_12b_decomposition.m`: every cylinder force over the cycle = gravity + inertia +
+  centrifugal/Coriolis (exact to 1.8e-14).
+- DC3 `run_12c_load_cases.m` (static, ~10 s): LC1 bucket digging force 159 kN vs DX300LCA ISO 188 kN
+  (0.85: estimated bucket linkage, dead point at q4 = 29 deg); LC2 arm digging force 122 kN vs DX300LC-5
+  ISO 129.5 kN (0.94); LC3 digging pin loads (B3 ~690 kN, C4 ~390 kN, link ~380 kN = 4-8x the working
+  cycle: digging sets the design load of B3, C4 and the linkage); LC4 hydraulic lift capacity grid;
+  LC5 static workspace map; LC6 payload limit 2.5x full at the dump pose; LC7 swing side loads;
+  LC8 boom cylinder at relief: A1 up to 979 kN = 1.9x the cycle peak; LC9 sensitivity (Lab 18).
+  Helpers `static_pins_ext.m` (outside force on the bucket), `point_jac.m`, `state_with_tau.m`.
+- DC4 `run_12d_speed.m`: cycle at 0.5x / 1x / 1.5x; at 1.5x the swing reaches relief and the machine
+  falls 17 deg behind (about 24 s per cycle is near this machine's limit without soil).
+  `run_10_cycle.m` takes an optional `speed_factor` (default 1, unchanged results).
+- Relief: the brochure gives 330 / 350 kgf/cm2 = 323.6 / 343.2 bar; DC3 uses these. The dynamic
+  model still uses 330 bar (2 % high) - limitation to fix in the parameters.
+- Limits: no soil model in the cycle (DC3 uses static soil forces at the tip), tipping and the upper
+  structure are not modelled, arm/bucket pins estimated (MathWorks defaults), bucket mass 1120 kg.

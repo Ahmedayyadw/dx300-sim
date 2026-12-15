@@ -27,8 +27,10 @@ sys.path[:0] = [HERE, ROOT]
 
 from dx300sim import flex8dof as F  # noqa: E402
 from dx300sim import flex8dof_ctrl as C  # noqa: E402
+from dx300sim import flex8dof_pump as PU  # noqa: E402
 from dx300sim.flex8dof_env import FlexBoomEnv  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
+from lab09_common import e_pump_J  # noqa: E402
 
 
 def pd_episode(job):
@@ -90,17 +92,30 @@ def main(cfg: DictConfig):
     else:
         import torch
         net = mlp(cfg.train.hidden); net.load_state_dict(torch.load(os.path.join(ROOT, cfg.train.out)))
-        env = FlexBoomEnv(payload_kg=cfg.eval.payload_kg); errs, E = [], []
-        for s, tg in C.scenarios(cfg.eval.scenario_seed, cfg.eval.n_scenarios):
+        env = FlexBoomEnv(payload_kg=cfg.eval.payload_kg); errs, E, EP, rows = [], [], [], []
+        for i, (s, tg) in enumerate(C.scenarios(cfg.eval.scenario_seed, cfg.eval.n_scenarios)):
             obs, _ = env.reset(options={"start": s, "target": tg}); done = False
+            ts, Xs, ps = [0.0], [env.x.copy()], [env.p]          # states on the 0.05 s control grid
             while not done:
                 with torch.no_grad():
                     a = net(torch.tensor(obs).unsqueeze(0)).numpy()[0]
                 obs, _, term, trunc, _ = env.step(a); done = term or trunc
-            errs.append(abs(float(obs[2]))*env.p['L'][0]*100); E.append(env.energy_J/1e3)
+                ts.append(env.k*env.dt); Xs.append(env.x.copy()); ps.append(env.p)
+            err = abs(float(obs[2]))*env.p['L'][0]*100
+            W, V = PU.pump_terms(ts, np.array(Xs), ps)
+            e_pump = e_pump_J({"W_pos_J": W, "vol_m3": V}) / 1e3
+            errs.append(err); E.append(env.energy_J/1e3); EP.append(e_pump)
+            rows.append(dict(payload_kg=cfg.eval.payload_kg, move=i, start_deg=float(np.degrees(s)),
+                             target_deg=float(np.degrees(tg)), err_boomtip_cm=err,
+                             E_mech_kJ=env.energy_J/1e3, E_pump_kJ=float(e_pump)))
+        if cfg.eval.get("out_csv"):
+            import csv
+            with open(os.path.join(ROOT, cfg.eval.out_csv), "w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
         e = np.array(errs)
         m = {"err_mean_cm": float(e.mean()), "err_p95_cm": float(np.percentile(e, 95)),
-             "miss20_pct": 100*float(np.mean(e > 20)), "E_mean_kJ": float(np.mean(E))}
+             "miss20_pct": 100*float(np.mean(e > 20)), "E_mean_kJ": float(np.mean(E)),
+             "E_pump_mean_kJ": float(np.mean(EP))}
     m["wall_s"] = round(time.time() - t0, 1)
     run.finish(m)
     print(m)
