@@ -28,3 +28,14 @@ RL energy-vs-accuracy study for the DX300 excavator boom. Algorithm: SAC (stable
 ## Deadline
 
 - 15 Nov: operating-point write-up due.
+
+## Math toolset (use for any work that needs math)
+
+- Symbolic derivations (kinematics, Lagrangian dynamics, M(q), h, G): SymPy, incl. `sympy.physics.mechanics`; see skill `.claude/skills/sympy`.
+- Control (LQR, controllability, frequency response): `python-control`.
+- MPC / optimal control: CasADi.
+- ODE simulation: `scipy.integrate.solve_ivp` (use a stiff solver such as `Radau`/`BDF` for hydraulics; avoid explicit Euler, see Lab 08c).
+- Seed statistics and confidence intervals: `statsmodels` / `scipy.stats`; see skill `.claude/skills/statsmodels`.
+- MATLAB / Simulink / Simscape: use the MATLAB MCP server (`matlab` tools) when it is connected; see skill `.claude/skills/matlab`.
+- Install the Python libraries with `pip install -r requirements-math.txt` inside `.venv`.
+- Check every derived result numerically (substitute values, compare with the simulation) before using it in the paper.
