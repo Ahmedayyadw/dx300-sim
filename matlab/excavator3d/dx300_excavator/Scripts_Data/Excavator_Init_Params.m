@@ -72,8 +72,8 @@ boomCylFriction.viscCoeff = 5e3; % [N/(m/s)]
 
 % Stick
 stickStroke  = 1500; % [mm] 
-stickBoreDiameter = 250; % [mm]
-stickRodDiameter = 170; % [mm]
+stickBoreDiameter = 150; % [mm] DX300 arm cylinder bore OFFICIAL
+stickRodDiameter = 105; % [mm] DX300 arm cylinder rod OFFICIAL
 stickHEArea = pi * (stickBoreDiameter/2)^2; % [mm^2]
 stickREArea = pi * (stickBoreDiameter/2)^2 - pi*(stickRodDiameter/2)^2; % [mm^2]
 stickValve.spoolPosVector = spoolPos; % [mm]
@@ -95,8 +95,8 @@ stickCylFriction.viscCoeff = 5e3; % [N/(m/s)]
 
 % Bucket
 bucketStroke  = 1000; % [mm] 
-bucketBoreDiameter = 220; % [mm]
-bucketRodDiameter = 160; % [mm]
+bucketBoreDiameter = 140; % [mm] DX300 bucket cylinder bore OFFICIAL
+bucketRodDiameter = 90; % [mm] DX300 bucket cylinder rod OFFICIAL
 bucketHEArea = pi * (bucketBoreDiameter/2)^2; % [mm^2]
 bucketREArea = pi * (bucketBoreDiameter/2)^2 - pi*(bucketRodDiameter/2)^2; % [mm^2]
 bucketValve.spoolPosVector = spoolPos; % [mm]

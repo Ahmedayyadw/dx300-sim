@@ -58,10 +58,10 @@ forceTestMaxActiveCylPr = 350;
 forceTestMaxReactiveCylPr = 400;
 
 BOFTOF_BoomCylArea   = 2*(pi*(140/2)^2 - pi*(95/2)^2); % mm^2, DX300 2 cylinders, bore 140 rod 95 OFFICIAL
-BOFTOF_StickCylArea  = pi * (250/2)^2; % mm^2
-BOFTOF_BucketCylArea = pi * (220/2)^2; % mm^2
+BOFTOF_StickCylArea  = pi * (150/2)^2; % mm^2, DX300 arm cyl bore 150 OFFICIAL (LCA-BR)
+BOFTOF_BucketCylArea = pi * (140/2)^2; % mm^2, DX300 bucket cyl bore 140 OFFICIAL (LCA-BR)
 
 LoadChart_BoomMass   = 2330; % DX300 boom mass [kg] OFFICIAL (cylinders not included)
-LoadChart_StickMass  = 3.32788e+03;
-LoadChart_BucketMass = 5.11951e+03;
+LoadChart_StickMass  = 1050; % DX300 arm mass [kg] OFFICIAL (manual p.14)
+LoadChart_BucketMass = 1120; % DX300 bucket mass [kg] ESTIMATED (placeholder, dealer data pending)
 
