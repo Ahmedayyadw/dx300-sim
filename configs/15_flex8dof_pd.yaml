@@ -3,6 +3,13 @@ name: 15_flex8dof_pd
 seed: 0
 
 ctrl:
+  type: pd         # pd | lqr | adrc (Lab B1 model-based baselines)
+  lqr:             # discrete LQR, Q = diag(q_e, q_w), R = 1 (u in relief-torque units)
+    q_e: 3.0        # picked in the B1 tuning sweep (tools/b1_tune.sh)
+    q_w: 1.0
+  adrc:            # linear ADRC: controller bandwidth wc [rad/s], observer wo = wo_ratio * wc
+    wc: 1.7        # = natural frequency of the economical PD on this boom (sqrt(0.8 K_REF / J_b))
+    wo_ratio: 4.0
   kp: 0.8          # economical point, rl/11_points.json
   kd: 0.8
   estimator: true  # payload estimator of rl/10_sched_real.py (T_f 0.2 s), starts at the full bucket

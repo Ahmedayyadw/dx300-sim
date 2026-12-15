@@ -44,11 +44,11 @@ def one(job):
     label, payload, step, i, s, tg, c = job
     p = C.setup(payload_kg=payload, relief=c["relief"], boom_losses=c["plant"]["boom_losses"],
                 arm_bucket_pins=c["plant"].get("arm_bucket_pins", False))
-    ctrl = C.EconomicalPD(p, kp=c["ctrl"]["kp"], kd=c["ctrl"]["kd"], estimator=c["ctrl"]["estimator"])
+    ctrl = C.make_ctrl(p, c["ctrl"])     # pd (default) | lqr | adrc (Lab B1)
     m, _ = C.run_move(p, ctrl, s, tg, T=c["move"]["T"], dt=c["move"]["dt"], payload_step=step)
     # boom-paper pump energy (rl/lab09_common.e_pump_J), same definition as the Lab 12 / 19 evaluations
     e_pump = e_pump_J({"W_pos_J": m.pop("W_pos_J"), "vol_m3": m.pop("vol_m3")}) / 1e3
-    return dict(variant=label, payload_kg=payload, move=i, start_deg=float(np.degrees(s)),
+    return dict(ctrl=c["ctrl"].get("type", "pd"), variant=label, payload_kg=payload, move=i, start_deg=float(np.degrees(s)),
                 target_deg=float(np.degrees(tg)), **{k: float(v) for k, v in m.items()}, E_pump_kJ=float(e_pump))
 
 

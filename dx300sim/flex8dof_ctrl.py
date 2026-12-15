@@ -54,7 +54,7 @@ class EconomicalPD:
         q, qd = x[:4], x[4:8]
         e = target - q[1]
         if not self.estimator:
-            return self.k_ref*(self.kp*e - self.kd*qd[1]) + fd.G(q, p['P'])[1]
+            return self.k_ref*self.feedback(q, qd, e, target) + fd.G(q, p['P'])[1]
         if self.prev is not None:                  # estimator step, as rl/10_sched_real.py update()
             q0, w0, tau_meas = self.prev
             P0 = self._P(p, 0.0); P1 = self._P(p, 1.0)
@@ -63,14 +63,94 @@ class EconomicalPD:
             tau_f = F.boom_losses(q0, w0, p) if p.get('boom_losses') else 0.0
             m_raw = (tau_meas - Jn*(qd[1] - w0)/self.dt - tau_f - g0)/dg
             self.m_hat = float(np.clip(self.m_hat + self.alpha*(m_raw - self.m_hat), 0.0, 2*PAYLOAD_FULL_KG))
-        tau = self.k_ref*(self.kp*e - self.kd*qd[1]) + fd.G(q, self._P(p, self.m_hat))[1]
+        tau = self.k_ref*self.feedback(q, qd, e, target) + fd.G(q, self._P(p, self.m_hat))[1]
         self.prev = (q.copy(), qd[1], None)
         return tau
+
+    def feedback(self, q, qd, e, target):
+        """Feedback part of the command, in units of the boom relief torque K_REF (u = 1 -> relief)."""
+        return self.kp*e - self.kd*qd[1]
 
     def measured(self, tau_cyl_mean):
         """Delivered boom torque over the last step (mean spring torque), for the estimator."""
         if self.prev is not None:
             self.prev = (self.prev[0], self.prev[1], tau_cyl_mean)
+
+
+class LQRBoom(EconomicalPD):
+    """Model-based baseline 1 (Lab B1): discrete LQR on the boom axis.
+
+    Design model: rigid boom, gravity cancelled by the same feed-forward as the PD (and the same payload
+    estimator), J_b thdd = K_REF u, with J_b = M(q)[1, 1] of the full model (full bucket) and a
+    zero-order hold of dt. State x = [theta - target, omega]; cost sum(x'Qx + R u^2) with Q =
+    diag(q_e, q_w), R = 1, so u is in units of the relief torque, like the PD gains (0.8, 0.8).
+    The flexible actuator, relief limits and cylinder friction are NOT in the design model: this is the
+    model-mismatch the benchmark measures."""
+
+    def __init__(self, p, q_e=1.0, q_w=1.0, r=1.0, estimator=False, dt=0.05, **kw):
+        super().__init__(p, estimator=estimator, dt=dt, **kw)
+        from scipy.linalg import solve_discrete_are
+        q0 = np.array([0.0, 0.3, math.radians(ARM_DEG), math.radians(BUCKET_DEG)])
+        self.J = fd.M(q0, self._P(p, PAYLOAD_FULL_KG))[1, 1]
+        b = self.k_ref/self.J
+        A = np.array([[1.0, dt], [0.0, 1.0]]); B = np.array([[b*dt**2/2], [b*dt]])
+        Q = np.diag([q_e, q_w]); R = np.array([[r]])
+        P = solve_discrete_are(A, B, Q, R)
+        self.K = np.linalg.solve(R + B.T @ P @ B, B.T @ P @ A).ravel()     # u = -K x
+        self.cl_poles = np.linalg.eigvals(A - B @ self.K[None, :])
+
+    def feedback(self, q, qd, e, target):
+        return self.K[0]*e - self.K[1]*qd[1]
+
+
+class ADRCBoom(EconomicalPD):
+    """Model-based baseline 2 (Lab B1): linear ADRC (Gao 2003) on the boom axis.
+
+    Plant seen by the controller: thdd = b0 u + f, with b0 = K_REF / J_b (same J_b as the LQR) and f the
+    'total disturbance' (feed-forward error, payload error, friction, actuator flexibility, coupling).
+    A 3rd-order extended state observer (ESO) estimates [theta, omega, f] from the boom angle ONLY,
+    and the law u = (wc^2 (r - z1) - 2 wc z2 - z3)/b0 cancels f. Bandwidth parametrisation:
+    observer poles all at -wo (beta = 3wo, 3wo^2, wo^3), controller poles at -wc; wo = ratio * wc.
+    The ESO runs n_sub Euler sub-steps per control step (angle held over the step)."""
+
+    def __init__(self, p, wc=1.7, wo_ratio=4.0, n_sub=5, estimator=False, dt=0.05, **kw):
+        super().__init__(p, estimator=estimator, dt=dt, **kw)
+        q0 = np.array([0.0, 0.3, math.radians(ARM_DEG), math.radians(BUCKET_DEG)])
+        self.J = fd.M(q0, self._P(p, PAYLOAD_FULL_KG))[1, 1]
+        self.b0 = self.k_ref/self.J
+        self.wc, self.wo, self.n_sub = wc, wo_ratio*wc, n_sub
+        w = self.wo; self.beta = (3*w, 3*w**2, w**3)
+
+    def reset(self):
+        super().reset()
+        self.z = None; self.u_prev = 0.0
+
+    def feedback(self, q, qd, e, target):
+        y = q[1]
+        if self.z is None:
+            self.z = np.array([y, 0.0, 0.0])
+        else:
+            h = self.dt/self.n_sub; b1, b2, b3 = self.beta; z = self.z
+            for _ in range(self.n_sub):
+                err = z[0] - y
+                z = z + h*np.array([z[1] - b1*err, z[2] - b2*err + self.b0*self.u_prev, -b3*err])
+            self.z = z
+        z1, z2, z3 = self.z
+        u = (self.wc**2*(target - z1) - 2*self.wc*z2 - z3)/self.b0
+        self.u_prev = u
+        return u
+
+
+def make_ctrl(p, c):
+    """Controller from the Hydra ctrl block: type pd (default) | lqr | adrc."""
+    kind = c.get("type", "pd"); est = c.get("estimator", False)
+    if kind == "pd":
+        return EconomicalPD(p, kp=c["kp"], kd=c["kd"], estimator=est)
+    if kind == "lqr":
+        return LQRBoom(p, q_e=c["lqr"]["q_e"], q_w=c["lqr"]["q_w"], estimator=est)
+    if kind == "adrc":
+        return ADRCBoom(p, wc=c["adrc"]["wc"], wo_ratio=c["adrc"]["wo_ratio"], estimator=est)
+    raise ValueError(kind)
 
 
 def with_payload(p, payload_kg, base_bucket=1120.0):
