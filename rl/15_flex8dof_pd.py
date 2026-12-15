@@ -31,6 +31,8 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 from dx300sim import flex8dof_ctrl as C  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
+sys.path.insert(0, HERE)
+from lab09_common import e_pump_J  # noqa: E402
 
 
 VARIANTS = {"baseline": (2286.0, None), "fill_half": (1143.0, (5.0, 2286.0)),
@@ -44,8 +46,10 @@ def one(job):
                 arm_bucket_pins=c["plant"].get("arm_bucket_pins", False))
     ctrl = C.EconomicalPD(p, kp=c["ctrl"]["kp"], kd=c["ctrl"]["kd"], estimator=c["ctrl"]["estimator"])
     m, _ = C.run_move(p, ctrl, s, tg, T=c["move"]["T"], dt=c["move"]["dt"], payload_step=step)
+    # boom-paper pump energy (rl/lab09_common.e_pump_J), same definition as the Lab 12 / 19 evaluations
+    e_pump = e_pump_J({"W_pos_J": m.pop("W_pos_J"), "vol_m3": m.pop("vol_m3")}) / 1e3
     return dict(variant=label, payload_kg=payload, move=i, start_deg=float(np.degrees(s)),
-                target_deg=float(np.degrees(tg)), **{k: float(v) for k, v in m.items()})
+                target_deg=float(np.degrees(tg)), **{k: float(v) for k, v in m.items()}, E_pump_kJ=float(e_pump))
 
 
 @hydra.main(version_base=None, config_path="../configs", config_name="15_flex8dof_pd")
@@ -71,6 +75,7 @@ def main(cfg: DictConfig):
         summary[f"{lab}_err_mean_cm"] = float(e.mean())
         summary[f"{lab}_err_p95_cm"] = float(np.percentile(e, 95))
         summary[f"{lab}_E_mean_kJ"] = float(np.mean([x["E_mech_kJ"] for x in r]))
+        summary[f"{lab}_E_pump_mean_kJ"] = float(np.mean([x["E_pump_kJ"] for x in r]))
         summary[f"{lab}_p_max_bar"] = float(max(x["p_boom_max_bar"] for x in r))
         summary[f"{lab}_over_relief_pct"] = 100*float(np.mean([x["p_boom_max_bar"] > 330 for x in r]))
         summary[f"{lab}_R_max_kN"] = float(max(x["R_boomfoot_max_kN"] for x in r))

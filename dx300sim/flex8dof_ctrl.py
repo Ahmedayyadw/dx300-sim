@@ -10,6 +10,7 @@ from scipy.integrate import solve_ivp
 
 from dx300sim import flex8dof as F
 from dx300sim import flex8dof_dyn as fd
+from dx300sim import flex8dof_pump as PU
 
 ARM_DEG, BUCKET_DEG = -80.0, -60.0          # fixed arm / bucket pose during a boom move (as q0)
 PAYLOAD_FULL_KG = 1.27*1800                 # 1.27 m3 (official) x 1800 kg/m3 (ESTIMATED) = 2286 kg
@@ -127,4 +128,6 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005, payload_ste
              arm_osc_deg=math.degrees(np.abs(X[:, 2] - q0[2]).max()),
              bucket_osc_deg=math.degrees(np.abs(X[:, 3] - q0[3]).max()),
              m_hat_end_kg=getattr(ctrl, 'm_hat', float('nan')))
+    # boom-paper pump terms (W_pos_J, vol_m3) on the 0.05 s control grid, as the env sees them
+    m['W_pos_J'], m['vol_m3'] = PU.pump_terms(t, X, ps, stride=int(round(dt/fine)))
     return m, (t, X)
