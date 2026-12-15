@@ -17,6 +17,7 @@ eval:
   n_scenarios: 100
   scenario_seed: 123
   payload_kg: 2286.0
+  out_csv: rl/17_flex8dof_bc_eval100.csv   # per-move rows (same columns as Lab 15c), read by rl/20b_seed_stats.py
 hydra:
   run:
     dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}

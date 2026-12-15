@@ -22,6 +22,8 @@ ROOT = os.path.dirname(HERE)
 sys.path[:0] = [HERE, ROOT]
 
 from dx300sim import flex8dof_ctrl as C  # noqa: E402
+from dx300sim import flex8dof_pump as PU  # noqa: E402
+from lab09_common import e_pump_J  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("lab16", os.path.join(HERE, "16_flex8dof_sac.py"))
@@ -34,21 +36,26 @@ def eval_model(run_dir, n, seed):
     e = cfg["env"]
     env = lab16.make_env(e["residual"], e["w_energy"], e["payload_kg"], e["arm_bucket_pins"])
     model = SAC.load(os.path.join(ROOT, run_dir, "model.zip"), device="cpu")
-    errs, energy = [], []
+    errs, energy, pump = [], [], []
     for s, tg in C.scenarios(seed, n):
         obs, _ = env.reset(options={"start": s, "target": tg})
         done = False
+        ts, Xs, ps = [0.0], [env.x.copy()], [env.p]          # states on the 0.05 s control grid
         while not done:
             a, _ = model.predict(obs, deterministic=True)
             obs, _, term, trunc, _ = env.step(a)
             done = term or trunc
+            ts.append(env.k*env.dt); Xs.append(env.x.copy()); ps.append(env.p)
         errs.append(abs(float(obs[2]))*env.p['L'][0]*100)
         energy.append(env.energy_J/1e3)
+        W, V = PU.pump_terms(ts, np.array(Xs), ps)
+        pump.append(e_pump_J({"W_pos_J": W, "vol_m3": V}) / 1e3)
     er = np.array(errs)
     return dict(run=os.path.basename(run_dir.rstrip("/")), residual=e["residual"], seed=cfg["seed"],
                 total_steps=json.load(open(os.path.join(ROOT, run_dir, "metrics.json"))).get("total_steps"),
                 n=n, err_mean_cm=float(er.mean()), err_p95_cm=float(np.percentile(er, 95)),
-                miss20_pct=100*float(np.mean(er > 20)), E_mean_kJ=float(np.mean(energy)))
+                miss20_pct=100*float(np.mean(er > 20)), E_mean_kJ=float(np.mean(energy)),
+                E_pump_mean_kJ=float(np.mean(pump)))
 
 
 @hydra.main(version_base=None, config_path="../configs", config_name="19_flex8dof_eval100")
@@ -65,7 +72,7 @@ def main(cfg: DictConfig):
                 w.writeheader()
             w.writerow(r)
         print(r, flush=True)
-        for k in ("err_mean_cm", "err_p95_cm", "miss20_pct", "E_mean_kJ"):
+        for k in ("err_mean_cm", "err_p95_cm", "miss20_pct", "E_mean_kJ", "E_pump_mean_kJ"):
             summary[f"{r['run']}_{k}"] = r[k]
     run.finish(summary)
 
