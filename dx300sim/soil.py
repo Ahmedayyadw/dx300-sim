@@ -45,7 +45,7 @@ SOILS = {
     "clay":   Soil("medium clay", 1800.0, 30e3, 20.0, 13.0, 15e3),
     "gravel": Soil("dense gravel", 1900.0, 0.0, 40.0, 27.0, 0.0),
 }
-BUCKET_WIDTH_M = 1.50    # DX300 1.27 m3 bucket cutting width, ESTIMATED (dealer data pending)
+BUCKET_WIDTH_M = 1.334   # DX300LCA 1.27 m3 backhoe bucket width, OFFICIAL (Dx300.pdf, SP002026 p.13)
 
 
 def n_factors(alpha, beta, phi, delta):
