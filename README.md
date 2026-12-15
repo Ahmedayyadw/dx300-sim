@@ -1,10 +1,10 @@
-# DX300 boom RL study
+# DX300 front attachment: 8-DOF digital twin, force atlas and controller benchmark
 
-> Energy vs accuracy for learned control of a Doosan DX300 excavator boom in simulation: no learned controller (SAC, TD3, PPO, BC, CQL, IQL) beats a tuned PID with a payload estimator on both (PID: 0 % misses at 159.1 kJ).
+> A validated 8-DOF flexible-joint model of the Doosan DX300 front attachment (swing, boom, arm, bucket, with oil-spring hydraulics), every pin and cylinder force over a real working cycle, nine design load cases, and a controller benchmark: on 100 unseen boom moves the economical PD (0 % misses, 0.47 cm, 142.2 kJ) is not beaten by residual SAC, plain SAC or behaviour cloning.
 
-![Energy vs accuracy: mean energy per move against mean tip error for the PID points and the learned controllers](paper/figs/lab13/fig1_energy_vs_error.png)
+![Energy vs accuracy on the full model at 323.6 bar: economical PD, residual SAC, plain SAC and behaviour cloning](rl/20_p1_energy_accuracy_relief3236.png)
 
-*Mean mechanical energy per move vs mean tip error on the real plant, with seed spread (3 seeds; PID points have no seeds). Lab 12e protocol: 100 unseen scenarios × 72 rows = 7200 moves per controller and seed. Dashed line: energy floor, 132.5 kJ. All values are simulation results; geometry and friction are ESTIMATED. Written by `python rl/13_figures.py`; sources in [paper/figs/lab13/README.md](paper/figs/lab13/README.md).*
+*Mean mechanical energy per move vs mean boom-tip error on the 8-DOF model, 100 unseen moves (seed 123), main relief 323.6 bar; learners: 3 seeds, 100k steps each. Written by `python rl/20_p1_summary.py --pd 15e_flex8dof_pd_relief3236.csv --eval 19b_flex8dof_eval100_relief3236.csv --suffix _relief3236`. All values are simulation results; arm and bucket pins are ESTIMATED.*
 
 ![stable-baselines3](https://img.shields.io/badge/stable--baselines3-2.9.0-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C?logo=pytorch&logoColor=white)
@@ -15,15 +15,181 @@
 
 ## Overview
 
-Soft Actor-Critic (SAC, stable-baselines3) control of the boom of a Doosan DX300 hydraulic excavator, studying the trade-off between positioning accuracy and actuator energy. The plant is a single boom joint in simulation. This repo is Stage 1 of the master's thesis "AI-Based Fault Detection and Energy Management of a Hydraulic Excavator Using a Digital Twin" (Okan University).
+Master's thesis work, Automotive Mechatronics M.Sc., Istanbul Okan University (advisor: Dr. Can Gökçe), on a digital twin of a Doosan DX300 hydraulic excavator. The repo has two parts:
 
-## Results
+1. **Full front attachment (current, Labs 14–21, paper P1).** A 4-joint, 8-DOF model: each joint has a link angle q and an actuator angle θ joined by the trapped oil as a spring. It is checked against official DX300 data, driven through a full dig-and-dump cycle with every force recorded, used for a set of design checks (the force atlas), and used as the plant for a controller benchmark.
+2. **Boom-only study (Labs 03–13, archived below).** Energy vs accuracy for learned control (SAC, TD3, PPO, BC, CQL, IQL) of the boom joint alone. Result: no learned controller beats a tuned PID with a payload estimator.
+
+## Results: full front attachment
+
+### Key numbers
+
+| | Model | Official / check |
+|---|---|---|
+| Bucket digging force (ISO, LC1) | 159.3 kN | 188.3 kN (DX300LCA), ratio 0.85 |
+| Arm digging force (ISO, LC2) | 121.8 kN | 129.5 kN (DX300LC-5), ratio 0.94 |
+| Max digging depth | 7.27 m | 7.36 m (−1 %) |
+| Max reach / height | 11.53 / 11.40 m | 10.745 / 10.33 m (+7 % / +10 %, estimated closed lengths) |
+| Working cycle (Lab 21) | 23.9 s, 453.8 kJ drive, 293.5 kJ recoverable | — |
+| Peak forces in the cycle | boom cylinders 586 kN, boom foot A1 519 kN, B3 154 kN | swing 235 bar < 275 bar relief |
+| Python vs MATLAB / GNU Octave | same numbers | all link force sums close at 0.000 kN |
+
+The main relief is 330 kgf/cm² = **323.6 bar** (DX300LCA brochure); before 14 Dec 2026 the model used 330 bar (2 % high). All tables below use 323.6 bar unless noted.
+
+### Controller benchmark (paper P1)
+
+Boom moves on the 8-DOF model (arm and bucket held), 100 unseen moves, full bucket (2,286 kg), 323.6 bar. Mean ± std over seeds ([rl/20_p1_summary_relief3236.csv](rl/20_p1_summary_relief3236.csv)).
+
+| Controller | Seeds | Misses > 20 cm [%] | Mean tip error [cm] | p95 [cm] | E_mech [kJ] | vs PD [%] |
+|---|---|---|---|---|---|---|
+| Economical PD | – | 0.0 | 0.47 | 0.73 | 142.2 | 0.0 |
+| Residual SAC, w = 0.05 | 3 | 0.0 ± 0.0 | 4.92 ± 1.37 | 11.01 | 156.7 ± 1.9 | +10.1 |
+| Residual SAC, w = 0.2 | 3 | 2.0 ± 3.5 | 6.54 ± 3.21 | 14.95 | 148.2 ± 1.5 | +4.2 |
+| Plain SAC | 3 | 34.0 ± 26.6 | 17.10 ± 6.82 | 35.34 | 158.1 ± 4.7 | +11.2 |
+| Behaviour cloning | – | 98.0 | 30.09 | 43.60 | 139.4 | −2.0 |
+
+A physics-based controller with gravity feed-forward on a validated model sets a strong baseline; learning comes closest as a residual on top of it. Pump energy per move and seed statistics: Lab 20b ([rl/20b_seed_stats.py](rl/20b_seed_stats.py)).
+
+### Lab 21: one dig-and-dump cycle, every force recorded
+
+![Pin and cylinder forces over the Lab 21 working cycle](rl/21_flex8dof_cycle_pins.png)
+
+*Dig → lift → swing to truck → dump → swing back, 23.9 s, payload 2,286 kg (1.27 m³ × 1,800 kg/m³, density ESTIMATED), no soil forces. Written by `python rl/21_flex8dof_cycle.py`; joint angles in [rl/21_flex8dof_cycle_motion.png](rl/21_flex8dof_cycle_motion.png), pressures in [rl/21_flex8dof_cycle_pressures.png](rl/21_flex8dof_cycle_pressures.png).*
+
+Energy: 453.8 kJ drives the joints (boom 321, arm 67, swing 50, bucket 16 kJ); 293.5 kJ flows back from the joints (boom lowering 241, swing braking 44 kJ) and is the opening for energy recovery.
+
+### Force atlas: design checks (MATLAB, `matlab/flex8dof/run_12_force_atlas.m`)
+
+- **DC1 free-body diagrams:** boom, arm and bucket at rest and at the worst cycle instant; the force sum on every link is 0.000 kN.
+- **DC2 decomposition:** every cylinder force = gravity + inertia + centrifugal/Coriolis (exact to 1.8e-14). Gravity is the base load, inertia appears at starts and stops, Coriolis is small at this speed.
+- **DC3 nine load cases:** digging at relief loads B3 (≈ 675–691 kN), C4 (≈ 363–392 kN) and the bucket linkage (≈ 377–379 kN), 4–8× the working cycle; the boom cylinder at relief puts up to 979 kN on A1 (1.88× the cycle peak); payload limit at relief 5,700 kg (2.5× the cycle payload).
+- **DC4 speed:** at 1.5× speed the swing reaches relief (287 bar), the machine falls 17.5° behind, B3 rises to 225 kN and energy to 615 kJ: about 24 s per cycle is near this machine's limit without soil.
+
+Details: [matlab/flex8dof/README.md](matlab/flex8dof/README.md).
+
+### Labs 14–21
+
+| Lab | What | Key result |
+|---|---|---|
+| 14 | Corrected reward (stall term) for the learners on the boom real plant | No controller beats the `economical` PID; the gap does not close ([rl/14_reward_fix.md](rl/14_reward_fix.md)). |
+| 15 | Economical PD on the 8-DOF model (15b friction + pump-flow limit, 15c/15d 100 unseen moves + pin forces, 15e at 323.6 bar) | 0 % misses, 0.47 cm mean boom-tip error, 142.2 kJ. |
+| 16 | SAC on the 8-DOF model: plain, residual w = 0.05 and w = 0.2, 3 seeds × 100k steps | 9 final models (an 80k backup of residual seed 0 is not used). |
+| 17 | Behaviour cloning of the economical PD (offline) | 98 % misses, 30.1 cm, 139.4 kJ at 323.6 bar. |
+| 18 | Sensitivity of the PD, ± 20 % per parameter, β = 1.0 GPa, friction × 1.6 | Mean boom-tip error 0.23–0.65 cm (nominal 0.42); friction has the largest effect, β mostly changes the bucket tip ([rl/18_flex8dof_sensitivity.csv](rl/18_flex8dof_sensitivity.csv)). |
+| 19 | Evaluation of the trained SAC models on the 100 unseen moves (19b at 323.6 bar) | See the benchmark table. |
+| 20 | P1 summary table and figure (20b: seed statistics and pump energy) | Figure at the top. |
+| 21 | Full working cycle with every pin, cylinder and pressure; MATLAB mirror, 3D animation and force atlas | 23.9 s, 453.8 / 293.5 kJ, A1 peak 519 kN. |
+
+## Repository structure
+
+```
+dx300-sim/
+├── dx300sim/            parameters and models
+│   ├── flex8dof.py        8-DOF model: parameters, cylinder kinematics, oil-spring stiffness, relief limits, dynamics, forces
+│   ├── flex8dof_dyn.py    closed-form M(q), G(q), h(q, q̇) (generated by matlab/flex8dof/gen_fastdyn.py)
+│   ├── flex8dof_pins.py   pin forces of every link (Newton, bucket inward)
+│   ├── flex8dof_ctrl.py   economical PD, scenarios, payload handling
+│   ├── flex8dof_cycle.py  working-cycle reference, controller and phase summary (Lab 21)
+│   ├── flex8dof_env.py    Gymnasium env of the boom on the 8-DOF model (plain and residual)
+│   └── dx300_params.py, boom_geometry.py   boom-only study (6.245 m boom, pins, end stops)
+├── rl/                  numbered lab scripts with their CSV / PNG / Markdown results next to them
+├── matlab/
+│   ├── flex8dof/          MATLAB mirror of the 8-DOF model, Lab 21 cycle, 3D animation, force atlas (run_12_force_atlas.m)
+│   ├── lab08a/            Simscape Multibody + Fluids boom model (boom-only study)
+│   └── lab09b2/           Simscape energy runs (boom-only study)
+├── paper/               boom paper sources and figures
+├── configs/             Hydra configs of Labs 15–21 (every run is logged in runs/runs.csv)
+├── runs/                run log (runs.csv); trained models stay local (gitignored)
+├── ml/                  early fault detection experiments
+├── docs/                design notes, parameter audit, payload estimator
+├── slides/              presentation material
+├── tests/               pytest tests (model, pins, pump energy, seed statistics)
+├── requirements.txt     pinned Python dependencies
+├── pyproject.toml       pytest, black and ruff settings
+├── CITATION.cff
+└── LICENSE
+```
+
+## Install
+
+Run everything from the repo root.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pytest
+```
+
+The Lab 13 offline learners (BC, CQL, IQL) run in a separate environment, `.venv-d3rlpy`, with d3rlpy 2.8.1 ([docs/13_benchmark.md](docs/13_benchmark.md)). It is separate because d3rlpy pins gymnasium 1.0.0, while `.venv` has 1.4.0:
+
+```bash
+python -m venv .venv-d3rlpy
+.venv-d3rlpy/bin/pip install -r requirements-d3rlpy.txt
+```
+
+## Usage
+
+Run everything from the repo root with `.venv` active. Trained models are not in the repo (`*.zip` is gitignored); the report and figure commands read result files that are.
+
+### Full front attachment (Labs 15–21)
+
+Reports and figures from the committed result files:
+
+```bash
+python rl/20_p1_summary.py --pd 15e_flex8dof_pd_relief3236.csv --eval 19b_flex8dof_eval100_relief3236.csv --suffix _relief3236
+python rl/21_flex8dof_cycle.py            # Lab 21 cycle, about 20 s
+```
+
+Train and evaluate (long runs, own terminal):
+
+```bash
+python rl/15_flex8dof_pd.py scenarios.seed=123 scenarios.n=100 'variants=[baseline]'
+python rl/16_flex8dof_sac.py train.steps=100000 seed=0                                   # plain SAC
+python rl/16_flex8dof_sac.py train.steps=100000 seed=0 env.residual=true env.w_energy=0.05
+python rl/17_flex8dof_bc.py mode=data && python rl/17_flex8dof_bc.py mode=train && python rl/17_flex8dof_bc.py mode=eval
+python rl/19_flex8dof_eval100.py 'models=[runs/<run id>]'                                # about 12 min per model
+python rl/20b_seed_stats.py
+```
+
+Force atlas in MATLAB (about 2–3 min):
+
+```bash
+matlab -batch "cd('matlab/flex8dof'); run_12_force_atlas"
+```
+
+## Method (full front attachment)
+
+- **Model:** [dx300sim/flex8dof.py](dx300sim/flex8dof.py). Link side `M(q)q̈ + h(q,q̇) + G(q) = K(θ − q) + D(θ̇ − q̇) − JᵀF_ext`, actuator side `J_a θ̈ + B θ̇ + K(θ − q) + D(θ̇ − q̇) = τ`. Oil-spring stiffness `k = β(A_A²/V_A + A_B²/V_B) a²` with β = 1.5 GPa, pose-dependent through the cylinder volumes and moment arms. Solved stiff (Radau in Python, ode15s in MATLAB).
+- **Geometry:** boom pins from DX300 data; arm and bucket pins from the MathWorks Simscape excavator (ESTIMATED); bucket cylinder through the four-bar linkage (dead point at q₄ ≈ 29.4°).
+- **Hydraulics:** official cylinder sizes (boom 2 × 140/95 × 1,440 mm, arm 150/105 × 1,755 mm, bucket 140/90 × 1,150 mm), pump flow 2 × 247 L/min, main relief 323.6 bar, swing relief 275 bar, boom friction and pump-flow limit.
+- **Benchmark:** boom moves between random targets, the same 100 unseen moves for every controller (seed 123); miss = boom-tip error over 20 cm; energy = mechanical work at the joint, plus pump energy (Lab 20b).
+
+## Limitations (full front attachment)
+
+- **Estimated geometry.** Arm and bucket pins and cylinder closed lengths are not DX300 data yet, so reach and height are 7 % and 10 % too large; bucket mass and material density are estimated.
+- **No soil model in the cycle.** Lab 21 has no digging forces; DC3 uses static forces at the tip. Tipping and track loads are not modelled.
+- **Swing relief units.** The model uses 275 bar; if the brochure value is 275 kgf/cm², it is 269.7 bar (to confirm with the dealer).
+- **Benchmark scope.** The P1 benchmark moves the boom only; a full-arm benchmark, LQR, ADRC, computed torque and a robustness study are in progress. Behaviour cloning reuses the model trained on 330 bar data.
+
+## Roadmap
+
+- **P1 (IEEE ICVES 2027):** full-arm benchmark, LQR, ADRC and computed-torque baselines, robustness to model error, pump-energy ranking.
+- **P2:** soil forces, the hydraulic circuit and energy recovery (293.5 kJ per cycle).
+- **Thesis digital twin:** full arm (this repo) → electromechanical system and powertrain → electrical system and batteries; fault detection on the same twin.
+
+## Archive: boom-only study (Labs 03–13)
+
+The first stage modelled the boom joint alone (placeholder plant in Labs 03–09, real plant from the Lab 08a Simscape export in Labs 10–13).
+
+<details>
+<summary>Results, labs and Table 1 of the boom-only study</summary>
 
 **Latest result (Labs 12–13, real plant, SAC and other learning methods vs PID):** on the plant built from the Lab 08a Simscape export, residual and plain SAC (w = 0.1, 3 seeds each, randomized mass, torque limit and inertia) were evaluated against the three Lab 11 PID points with the adaptive mass-estimate filter, on the Lab 11 protocol (100 unseen scenarios × 72 rows). Every PID point misses 0 % of moves with no degraded row; `economical` uses 159.1 kJ (20.0 % above the energy floor). Residual SAC misses 3.31 % (68 degraded rows, 4 broken) at 186.1 kJ (40.4 %); plain SAC misses 16.2 % (all 72 rows broken) at 186.2 kJ. Residual SAC trained with sensor noise (12n) uses less energy (173.7 kJ) but misses 24.6 %, also on the noise-free baseline row. No SAC model beats any PID point on both energy and accuracy, so on this plant the robustness advantage SAC showed on the placeholder plant does not hold: a PID with a payload estimator gives it at lower energy. The conclusion holds across energy weights w = 0 … 1 (Lab 12d), with the residual on the `economical` point, in pump energy and at 10/20/30 cm (Lab 12e; paired Wilcoxon p < 1e-100), under ± 20 % errors in moment arm, gravity torque, J and friction, where no SAC model is better on both metrics in any of 33 plants (Lab 12g), and with 3× the training steps (Lab 12h). Other learning methods in the setup of the best SAC do not beat the `economical` PID either: TD3 and PPO online, behaviour cloning, CQL and IQL offline (Lab 13); behaviour cloning comes closest, at 0 % misses and 162.6 kJ. Geometry and friction are ESTIMATED. Source: [rl/12_eval.md](rl/12_eval.md), [rl/13_benchmark.md](rl/13_benchmark.md); PID points and energy floor: [rl/11_real_plant_tuning.md](rl/11_real_plant_tuning.md).
 
 **Stage 1 result:** a tuned PID with gravity feed-forward uses the least energy on the nominal model (68.6 kJ, 1.0 % of moves over 20 cm), but misses 20 cm on 100 % of moves with Payload ×1.2. Domain-randomized SAC stays at 3.0–8.0 % under Payload ×1.2, at 100.8–173.6 kJ on the nominal model. SAC w=0.3 (100.8 kJ) is close to the energy of PID + I (97.7 kJ, 37 % misses under Payload ×1.2). Source: [paper/table1.md](paper/table1.md) and [rl/08b_eval_n10.csv](rl/08b_eval_n10.csv).
 
-### Labs
+#### Labs
 
 Labs 03–09f are Stage 1 on the placeholder plant (`boom_env.py`, `boom_env_robust.py`); Labs 10–13 move to the real plant (`boom_env_real.py`, `boom_env_real_robust.py`). Unless noted: 3 seeds (0, 1, 2), 100 unseen scenarios (`new100`), "misses" = share of moves with tip error over 20 cm, energy = mean mechanical work per move. Tip error = 6.245 m × angle error (1° ≈ 10.9 cm).
 
@@ -63,7 +229,7 @@ Labs 03–09f are Stage 1 on the placeholder plant (`boom_env.py`, `boom_env_rob
 
 </details>
 
-### Table 1
+#### Table 1
 
 Controllers from 08b and the 07 PIDs, 10 substeps ([rl/08b_eval_n10.csv](rl/08b_eval_n10.csv)). The first five columns use the nominal model on `new100`.
 
@@ -88,53 +254,14 @@ Seeds: mean of means, worst of maxima, mean of shares.
 
 *Fig 2: share of moves over 20 cm per variant on `new100`.*
 
-## Repository structure
+</details>
 
-```
-dx300-sim/
-├── dx300sim/            DX300 parameters (dx300_params.py: boom length 6.245 m, pins, end stops) and boom geometry
-├── rl/                  RL code and results
-│   ├── boom_env*.py       boom envs: placeholder plant (labs 02–09), real plant from the Lab 08a Simscape export (labs 10–13)
-│   ├── 0N_*.py            numbered lab scripts, with their CSV / PNG / log results next to them
-│   └── models/, tb/       trained models and TensorBoard logs (gitignored)
-├── paper/               paper sources (main.tex, sec*.tex, refs.bib) and Table 1 (table1.md, table1.tex)
-│   └── figs/              Fig 1–3 written by rl/09_paper_figures.py; lab13/ written by rl/13_figures.py
-├── matlab/
-│   ├── lab08a/            Simscape Multibody + Fluids boom model, figures, parameter export (export/boom_params_lab08a.json)
-│   └── lab09b2/           Simscape energy runs (plain and damped), exported to export/simscape_*.csv
-├── ml/                  early fault detection experiments (Isolation Forest, LSTM autoencoder)
-├── docs/                acceptable error rationale (20 cm), env vs DX300 parameter audit, payload estimator, real plant design, Lab 12 design, Lab 13 plan
-├── slides/              deck on SAC, the alternatives and the benchmark (dx300_sac_methods.pptx), with outline and sources
-├── tests/               pytest tests for the parameters and boom geometry
-├── requirements.txt     pinned Python dependencies
-├── pyproject.toml       pytest, black and ruff settings
-├── CITATION.cff
-└── LICENSE
-```
-
-## Install
-
-Run everything from the repo root.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pytest
-```
-
-The Lab 13 offline learners (BC, CQL, IQL) run in a separate environment, `.venv-d3rlpy`, with d3rlpy 2.8.1 ([docs/13_benchmark.md](docs/13_benchmark.md)). It is separate because d3rlpy pins gymnasium 1.0.0, while `.venv` has 1.4.0:
-
-```bash
-python -m venv .venv-d3rlpy
-.venv-d3rlpy/bin/pip install -r requirements-d3rlpy.txt
-```
-
-## Usage
+<details>
+<summary>Usage of the boom-only study</summary>
 
 Trained models (`rl/models/`) and TensorBoard logs (`rl/tb/`) are not in the repo. Evaluation scripts need the models from the training scripts; the report and figure commands below read result files that are in the repo.
 
-### Real plant (Labs 10–13)
+#### Real plant (Labs 10–13)
 
 Reports and figures from the committed result files:
 
@@ -161,7 +288,7 @@ python rl/12_eval.py     # checks, evaluation, report
 python rl/13_eval.py     # checks, evaluation (about 1 h on 16 cores), report
 ```
 
-### Stage 1, placeholder plant (Labs 03–09)
+#### Stage 1, placeholder plant (Labs 03–09)
 
 Train (long runs; each 08b model takes about 12 min on the author's machine, see [rl/08b_train_log.csv](rl/08b_train_log.csv)):
 
@@ -189,21 +316,22 @@ Regenerate the paper figures and Table 1 (reads `rl/08b_eval_n10.csv`; Fig 3 nee
 python rl/09_paper_figures.py
 ```
 
-### Simscape model (MATLAB)
+#### Simscape model (MATLAB)
 
 ```bash
 matlab -batch "cd('matlab/lab08a'); stage4_run"
 ```
 
-## Method
+</details>
+
+<details>
+<summary>Method and limitations of the boom-only study</summary>
 
 - **Environment:** [rl/boom_env.py](rl/boom_env.py), a 1-DOF boom (gravity, viscous damping, end stops at −47.2° and 60.4°). One episode is 200 steps of 0.05 s. The action is a normalised torque command in [−1, 1].
 - **Robust env (08b):** [rl/boom_env_robust.py](rl/boom_env_robust.py) covers the full end-stop range and randomizes mass, the Torque(θ) limit and a payload step per episode. The observation adds the error integral; the reward uses mechanical power instead of u². Residual SAC adds its action to the 07 PID command.
 - **Reward (01–05):** `-(err² + 0.01·ω² + w·u²)`.
 - **Energy:** mechanical work at the boom joint, `Σ |τ·ω|·dt`. Pump, valve and cylinder losses are not modelled.
 - **Evaluation:** deterministic policy; `new100` (RNG seed 123) and `out100` (RNG seed 321), plus the 06/06b model variants.
-
-## Limitations
 
 - **Single boom joint.** Arm, bucket and swing are not modelled. Torque is applied directly at the joint; the RL env has no hydraulic model.
 - **Simulated plant, estimated geometry.** The placeholder plant [rl/boom_env.py](rl/boom_env.py) (Labs 02–09) uses the boom mass only in its gravity term; in the 08a model the front attachment is 71–88 % of the gravity torque and ≈ 88 % of J ([docs/param_audit.md](docs/param_audit.md)). The real plant [rl/boom_env_real.py](rl/boom_env_real.py) (Labs 10–13) uses the 08a parameters, but its geometry and friction are estimated from a drawing (Lab 12g shows the PID-vs-SAC ranking holds under ± 20 % errors in moment arm, gravity torque, J and friction, one at a time and jointly), and it caps the lowering speed at pump flow, so full-command lowering is slower than in Simscape (Lab 10c).
@@ -214,16 +342,11 @@ matlab -batch "cd('matlab/lab08a'); stage4_run"
 - **Trained range only.** Results hold inside the trained range. Outside it (05b), errors reach 52 cm.
 - **Tolerance.** The 20 cm tip tolerance is a design assumption, not a published standard ([docs/acceptable_error.md](docs/acceptable_error.md)); the ranking is the same at 10 and 30 cm (Lab 12e).
 
-## Roadmap
-
-- **Next (after the ICEEE 2027 paper):** a learned gain scheduler (SAC chooses the PID gains instead of adding torque) aimed at the remaining energy gap to the floor.
-- **Stage 2:** arm, bucket and swing; pump and valve; engine and fuel map; RL for the full attachment; validation with quarry data.
-- **Stage 3:** digging and breaker loads; energy recovery.
-- **Stage 4:** hydraulic fault detection and a fault-aware controller.
+</details>
 
 ## Citation
 
-Paper under preparation (target: ICEEE 2027). Citation will be added on publication. Until then, cite the repository via [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
+Paper P1 under preparation (target: IEEE ICVES 2027). Until publication, cite the repository via [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
 
 ## Author
 
@@ -232,3 +355,4 @@ Ahmed Ayyad, Automotive Mechatronics M.Sc. (thesis track), Istanbul Okan Univers
 ## License
 
 [MIT](LICENSE)
+
