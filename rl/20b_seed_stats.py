@@ -6,7 +6,7 @@ Inputs (all on the same 100 unseen moves, seed 123):
   rl/17_flex8dof_bc*_eval100.csv per-move rows of the BC policy (same columns as 15)
 Metrics per controller: err_mean_cm, miss20_pct, E_mean_kJ, E_pump_mean_kJ.
 
-SAC: controllers sac_plain / sac_residual; rows of one training seed are averaged first, then
+SAC: controllers sac_plain / sac_residual_w0.05 / sac_residual_w0.2 (final 100k-step models only); rows of one training seed are averaged first, then
 mean and sample std (ddof 1) are taken over the seeds. PD and BC are single runs (no seeds), so their
 std is nan. For the per-move csvs only the rows of --pd_variant (default baseline, 2286 kg constant)
 are used, the payload of the SAC evaluation.
@@ -26,7 +26,15 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 METRICS = ("err_mean_cm", "miss20_pct", "E_mean_kJ", "E_pump_mean_kJ")
-ORDER = ("sac_plain", "sac_residual", "pd", "bc")
+ORDER = ("sac_plain", "sac_residual_w0.05", "sac_residual_w0.2", "pd", "bc")
+FINAL_STEPS = "100000"   # same rule as rl/20_p1_summary.py: the 80k backup run is not used
+# residual w_energy = 0.2 runs (not stored in the Lab 19 csv): the W02 set of rl/20_p1_summary.py
+W02 = {"20261210-205947_16_flex8dof_sac_s0", "20261211-045336_16_flex8dof_sac_s1",
+       "20261211-045336_16_flex8dof_sac_s2"}
+
+
+def is_final(row):
+    return str(row.get("total_steps", "")).strip() == FINAL_STEPS
 
 
 def _f(x):
@@ -37,13 +45,19 @@ def _f(x):
 
 
 def load_sac(path):
-    """One entry per SAC model: controller from the residual flag, seed from the training seed."""
+    """One entry per final SAC model (total_steps == 100000). Controller: plain, or residual with
+    w_energy 0.2 (run id in W02) or 0.05 (all other residual runs). Seed = training seed."""
     rows = []
     with open(path, newline="") as fh:
         for r in csv.DictReader(fh):
+            if not is_final(r):
+                continue
             resid = str(r["residual"]).strip().lower() in ("true", "1")
-            rows.append(dict(controller="sac_residual" if resid else "sac_plain",
-                             seed=int(float(r["seed"])),
+            if not resid:
+                ctrl = "sac_plain"
+            else:
+                ctrl = "sac_residual_w0.2" if r["run"] in W02 else "sac_residual_w0.05"
+            rows.append(dict(controller=ctrl, seed=int(float(r["seed"])),
                              **{m: _f(r.get(m, "nan")) for m in METRICS}))
     return rows
 
