@@ -3,7 +3,7 @@
 Same machine, controllers and reference as Lab 24; during the dig segment the five-component bucket-soil
 force (dx300sim/bucket_soil.SoilContact, Lab 22) acts on the bucket through J^T F, and the soil the bucket
 actually collects becomes the payload of the loaded segments (instead of the fixed 2286 kg).
-Usage (repo root): python rl/25_cycle_soil.py sand [kp kd]     (soil: sand / clay / gravel / none; boom PD gains)
+Usage (repo root): python rl/25_cycle_soil.py sand [kp kd] [--stiff-dig]     (soil: sand / clay / gravel / none; boom PD gains)
 Outputs: rl/25_cycle_<soil>_phases.csv, rl/25_cycle_<soil>.npz, one row in rl/25_cycle_soil_summary.csv
 LIMITS: soil force held over each 0.05 s control step; pin forces (flex8dof_pins) do not include the soil force.
 """
@@ -21,7 +21,7 @@ from dx300sim import flex8dof_ctrl as C  # noqa: E402
 from dx300sim import flex8dof_cycle as Y  # noqa: E402
 
 
-def main(soil_key, kp=None, kd=None):
+def main(soil_key, kp=None, kd=None, dig_mode="pd"):
     t0 = time.time()
     cfg = OmegaConf.load(os.path.join(ROOT, "configs/24_flex8dof_cycle_fast.yaml"))
     p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
@@ -29,13 +29,16 @@ def main(soil_key, kp=None, kd=None):
     kp = cfg.controller.kp if kp is None else kp; kd = cfg.controller.kd if kd is None else kd
     ctrl = Y.CyclePD(p, kp=kp, kd=kd)
     tag = soil_key if (kp, kd) == (cfg.controller.kp, cfg.controller.kd) else f"{soil_key}_kp{kp:g}_kd{kd:g}"
+    if dig_mode == "stiff":
+        tag += "_stiffdig"
     soil = None if soil_key == "none" else B.SoilContact(soil_key)
-    h = Y.run_cycle(p, ref, ctrl, dt=cfg.sim.dt, fine=cfg.sim.fine, pin_every=4, soil=soil)
+    h = Y.run_cycle(p, ref, ctrl, dt=cfg.sim.dt, fine=cfg.sim.fine, pin_every=4, soil=soil,
+                    stiff_boom=('dig',) if dig_mode == "stiff" else ())
     ph = Y.phase_summary(h, ref)
     dig = next(s for s in ref.segments if s['name'] == 'dig'); m = (h['t'] >= dig['t_start']) & (h['t'] <= dig['t_end'])
     track = np.degrees(np.max(np.abs(h['q'][m] - h['q_ref'][m]), axis=0))
     lg = soil.log if soil else []
-    row = dict(soil=tag, boom_kp=kp, boom_kd=kd, soil_m3=round(soil.V, 3) if soil else 0.0, soil_kg=round(soil.m_s, 0) if soil else 0.0,
+    row = dict(soil=tag, boom_kp=kp, boom_kd=kd, dig_mode=dig_mode, soil_m3=round(soil.V, 3) if soil else 0.0, soil_kg=round(soil.m_s, 0) if soil else 0.0,
                dig_d_max_m=round(max((r['d'] for r in lg), default=0.0), 3),
                dig_F_tot_peak_kN=round(max((r['F_tot'] for r in lg), default=0.0)/1e3, 1),
                dig_p_boom_peak_bar=round(float(np.max(np.abs(h['pressure_bar'][m, 0]))), 1),
@@ -65,5 +68,5 @@ def main(soil_key, kp=None, kd=None):
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]
-    main(a[0] if a else "sand", *(float(v) for v in a[1:3]))
+    a = [v for v in sys.argv[1:] if v != "--stiff-dig"]
+    main(a[0] if a else "sand", *(float(v) for v in a[1:3]), dig_mode="stiff" if "--stiff-dig" in sys.argv else "pd")

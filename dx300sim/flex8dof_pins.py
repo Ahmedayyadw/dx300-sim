@@ -4,7 +4,7 @@ main pin and the cylinder pins.
 Uses the full arm/bucket geometry (p['arm_bucket_pins']), the cylinder forces and the link accelerations
 of dx300sim/flex8dof.forces(). In the vertical plane of the front (r forward, z up), per link
 (Newton, outer to inner):
-  bucket   m3 (a3 - g) = R_C4 + F_D1                         F_D1 from the H-link (massless linkage)
+  bucket   m3 (a3 - g) = R_C4 + F_D1 + F_soil                F_D1 from the H-link (massless linkage)
   arm      m2 (a2 - g) = R_B3 - R_C4 + F_C1 + F_C2 + F_C3     arm cylinder, bucket cylinder base, rocker
   boom     m1 (a1 - g) = R_A  - R_B3 + F_B1 + F_B2            boom cylinders, arm cylinder base
 The linkage node E1 (bucket cylinder rod, rocker C3-E1, link E1-D1) is in equilibrium (massless members).
@@ -12,6 +12,11 @@ Pins: Simscape model dx300_excavator, Design A (boom pins DX300, arm/bucket Math
 The sideways (tangential) load from the swing is carried by the main pins A, B3, C4 (from forces()).
 Checks (tests/test_flex8dof_pins.py): R_A + F_B1 = boom-foot resultant, R_B3 + F_C1 = boom-arm
 resultant, R_C4 + F_D1 = arm-bucket resultant (forces()), to machine precision.
+Soil (Lab 25): F_soil = external force on the bucket at the model tooth tip (r, z). Taken from p['F_tip_ext']
+if given, else recovered exactly from p['tau_ext'] = [0, J^T F] (the generalised torques the dynamics use),
+so the cycle history (run_cycle -> _history) includes it without changes there. Its moments are already in
+the cylinder forces (spring torques of the dynamics); it adds to the main-pin forces C4 -> B3 -> A.
+Note: flex8dof.forces() 'resultant' (R) does not include F_soil (tests/test_l25_pins_soil.py).
 """
 import math
 
@@ -71,6 +76,25 @@ def _u(a, b):
     d = b - a; return d/np.linalg.norm(d)
 
 
+def tip_jacobian(q, p):
+    """Planar Jacobian d(tip r, z)/d(q2, q3, q4) of the model tooth tip (bucket link length L[2])."""
+    ph = np.cumsum(q[1:4]); L = p['L']
+    J = np.zeros((2, 3))
+    for k in range(3):
+        J[:, k] = [-np.sum(L[k:]*np.sin(ph[k:])), np.sum(L[k:]*np.cos(ph[k:]))]
+    return J
+
+
+def soil_tip_force(x, p):
+    """External (soil) force on the bucket at the tooth tip, (r, z) [N]; zero without soil."""
+    if p.get('F_tip_ext') is not None:
+        return np.asarray(p['F_tip_ext'], float)
+    te = p.get('tau_ext')
+    if te is None or not np.any(te[1:4]):
+        return np.zeros(2)
+    return np.linalg.lstsq(tip_jacobian(x[:4], p).T, np.asarray(te[1:4], float), rcond=None)[0]
+
+
 def pin_forces(t, x, p):
     """In-plane (r, z) force vectors [N] at every pin, ON the part named first:
     'A' chassis->boom, 'B3' boom->arm, 'C4' arm->bucket (main pins); 'boom_cyl', 'arm_cyl', 'bkt_cyl'
@@ -88,10 +112,11 @@ def pin_forces(t, x, p):
     u_r = _u(pos['C3'], pos['E1']); u_l = _u(pos['D1'], pos['E1'])
     f = np.linalg.solve(np.column_stack([u_r, u_l]), -Fc[2]*u_k)        # node E1: f_r u_r + f_l u_l + F u_k = 0
     F_D1 = -f[1]*u_l; F_C3 = -f[0]*u_r; F_C2 = -Fc[2]*u_k
-    R_C4 = ma[2] - F_D1
+    F_s = soil_tip_force(x, p)
+    R_C4 = ma[2] - F_D1 - F_s
     R_B3 = ma[1] + R_C4 - F_C1 - F_C2 - F_C3
     R_A = ma[0] + R_B3 - F_B1 - F_B2
-    return dict(A=R_A, B3=R_B3, C4=R_C4, boom_cyl=F_B1, arm_cyl=F_C1, bkt_cyl=Fc[2]*u_k,
+    return dict(A=R_A, B3=R_B3, C4=R_C4, boom_cyl=F_B1, arm_cyl=F_C1, bkt_cyl=Fc[2]*u_k, soil_tip=F_s,
                 rocker_C3=F_C3, link_D1=F_D1, tangential=R[:, 1].copy(), resultant=R[:, [0, 2]].copy(),
                 cyl_force=Fc.copy(), pressure=pr.copy())
 

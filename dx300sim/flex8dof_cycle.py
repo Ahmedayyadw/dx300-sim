@@ -122,10 +122,12 @@ class CyclePD:
         return G + p['Kp'] @ (th_ref - x[8:12]) + p['Kd'] @ (qd_ref - x[12:16])
 
 
-def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None):
+def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None, stiff_boom=()):
     """Simulate the cycle. p: model params (payload is set per segment from ref.segments).
     soil: optional bucket_soil.SoilContact (Lab 25): soil force on the bucket during the 'dig' segment, held over
-    each control step; the soil it collects becomes the payload of the loaded segments."""
+    each control step; the soil it collects becomes the payload of the loaded segments.
+    stiff_boom: segment names (e.g. ('dig',)) in which the boom runs on the model's continuous actuator
+    position loop (valve-like, as swing/arm/bucket) instead of the sampled economical PD (Lab 25 digging mode)."""
     q0, _ = ref(0.0)
     p = C.with_payload(p, ref.segments[0]['payload'])
     G0 = fd.G(q0, p['P'])
@@ -135,7 +137,8 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None):
 
     def tau_fn(t, xx, pp):
         tau = ctrl.actuator_loop(t, xx, pp, ref)
-        tau[1] = u['boom']
+        if u['boom'] is not None:
+            tau[1] = u['boom']
         return tau
     p['tau_fn'] = tau_fn
     seg = ref.segments[0]
@@ -152,10 +155,11 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None):
             p = dict(p)
             if seg['name'] == 'dig':
                 p['tau_ext'] = soil.step(x, ref(t0)[1], p, dt)
+                p = C.with_payload(p, soil.m_s); p['tau_fn'] = tau_fn; p['tau_ext'] = p.get('tau_ext')
             else:
                 p.pop('tau_ext', None)
         qr, qdr = ref(t0)
-        u['boom'] = ctrl.boom(x, qr, qdr, p)
+        u['boom'] = None if seg['name'] in stiff_boom else ctrl.boom(x, qr, qdr, p)
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',
                         t_eval=np.linspace(t0, t0 + dt, int(round(dt/fine)) + 1)[1:], rtol=1e-6, atol=1e-8)
         x = sol.y[:, -1].copy()
@@ -175,7 +179,9 @@ def _history(T, X, UB, PS, ref, ctrl, pin_every):
         tip[i] = (r*math.cos(x[0]), r*math.sin(x[0]), z)
         _, Fi, pri, dps, R = F.forces(t, x, pp)
         Fc[i] = Fi; pr[i, :3] = pri/1e5; pr[i, 3] = dps/1e5; jv[i] = R[:, 2]/1e3
-        ta = ctrl.actuator_loop(t, x, pp, ref); ta[1] = ub          # as dyn(): command ...
+        ta = ctrl.actuator_loop(t, x, pp, ref)                        # as dyn(): command ...
+        if ub is not None:
+            ta[1] = ub
         tmin, tmax = F.relief_limits(x[:4], pp); ta = np.clip(ta, tmin, tmax)   # ... relief cap
         if pp.get('boom_losses'):
             ta = ta.copy(); ta[1] -= F.boom_losses(x[:4], x[13], pp)
@@ -217,3 +223,48 @@ def gravity_work_kJ(p, q_from_deg, q_to_deg, payload, n=200):
     G = np.array([fd.G(a + si*(b - a), pp['P']) @ (b - a) for si in s])
     W = np.trapezoid(G, s)
     return float(W)/1e3
+
+
+class CycleLQR(CyclePD):
+    """Lab 26: the B1 LQR (flex8dof_ctrl.LQRBoom, Q = diag(q_e, q_w), R = 1) on the boom while it tracks the
+    moving cycle reference. LQRBoom was designed as a regulator to a fixed target; for tracking, its state
+    feedback is applied to the tracking error, u = K0 (q_ref - q) + K1 (qd_ref - qd), plus the same gravity
+    feed-forward with the true segment payload as CyclePD. Swing, arm and bucket keep the actuator loop."""
+
+    def __init__(self, p, q_e=3.0, q_w=1.0):
+        super().__init__(p)
+        self.lqr = C.LQRBoom(p, q_e=q_e, q_w=q_w)
+        self.K = self.lqr.K
+
+    def boom(self, x, q_ref, qd_ref, p):
+        q, qd = x[:4], x[4:8]
+        return self.k_ref*(self.K[0]*(q_ref[1] - q[1]) + self.K[1]*(qd_ref[1] - qd[1])) + fd.G(q, p['P'])[1]
+
+
+class CycleADRC(CyclePD):
+    """Lab 26: the B1 linear ADRC (flex8dof_ctrl.ADRCBoom, wc, wo = ratio*wc, b0 = K_REF/J_b) on the boom,
+    tracking the moving reference: u = (wc^2 (r - z1) + 2 wc (r_dot - z2) - z3)/b0 (the reference-velocity
+    term replaces the -2 wc z2 of the set-point law), plus the same gravity feed-forward as CyclePD, so the
+    ESO estimates only what the feed-forward misses (soil, friction, flexibility, payload error).
+    The ESO is reset at the start of the cycle and runs n_sub Euler sub-steps per control step."""
+
+    def __init__(self, p, wc=1.7, wo_ratio=4.0, n_sub=5):
+        super().__init__(p)
+        a = C.ADRCBoom(p, wc=wc, wo_ratio=wo_ratio, n_sub=n_sub)
+        self.b0, self.wc, self.beta, self.n_sub, self.dt = a.b0, a.wc, a.beta, n_sub, a.dt
+        self.z = None; self.u_prev = 0.0
+
+    def boom(self, x, q_ref, qd_ref, p):
+        q = x[:4]; y = q[1]
+        if self.z is None:
+            self.z = np.array([y, x[5], 0.0])
+        else:
+            h = self.dt/self.n_sub; b1, b2, b3 = self.beta; z = self.z
+            for _ in range(self.n_sub):
+                err = z[0] - y
+                z = z + h*np.array([z[1] - b1*err, z[2] - b2*err + self.b0*self.u_prev, -b3*err])
+            self.z = z
+        z1, z2, z3 = self.z
+        u = (self.wc**2*(q_ref[1] - z1) + 2*self.wc*(qd_ref[1] - z2) - z3)/self.b0
+        self.u_prev = u
+        return self.k_ref*u + fd.G(q, p['P'])[1]

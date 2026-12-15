@@ -96,8 +96,9 @@ def fee_table(soil, width, alphas_deg=np.arange(10.0, 90.01, 1.0), depths=np.ara
 
 class SoilContact:
     """Soil on the bucket inside the closed-loop cycle (Lab 25), same five components as dig_forces().
-    Held over each control step: at the start of the step the state gives depth, travel direction and rake
-    angle; the fill volume and the soil mass are integrated from the actual tip motion. Travel direction
+    Held over each control step (cutting, floor friction, teeth penetration); the soil weight and inertia act
+    through the payload mass, which run_cycle sets to m_s each step. At the start of the step the state gives
+    depth, travel direction and rake angle; the fill volume and the soil mass are integrated from the actual tip motion. Travel direction
     falls back to the reference tip velocity when the bucket is stalled, so the resistance never pushes the
     bucket backwards (it only opposes the commanded digging motion)."""
 
@@ -134,7 +135,11 @@ class SoilContact:
         F_w = self.m_s*S.G*np.array([0.0, -1.0]); F_in = -self.m_s*a
         F_fr = -math.tan(de)*self.m_s*S.G*u if d > 0 else np.zeros(2)
         F_pen = -SIGMA_PEN_PA[self.key]*TEETH_AREA_M2*u if d > 0 else np.zeros(2)
-        Fx = F_cut + F_w + F_in + F_fr + F_pen
+        # the soil weight and inertia enter the closed loop as bucket payload mass (run_cycle updates the
+        # payload to m_s every control step); an explicit -m_s*a from the previous step's acceleration,
+        # held over the next step, is an unstable algebraic loop (first Lab 25 stiff-dig run, 15 Dec 2026)
+        Fx = F_cut + F_fr + F_pen
+        self.F_tip = Fx.copy()             # last soil force on the tip (r, z) [N], for the pin loads
         self.log.append(dict(d=d, V=self.V, F_cut=np.linalg.norm(F_cut), F_w=np.linalg.norm(F_w),
                              F_in=np.linalg.norm(F_in), F_fr=np.linalg.norm(F_fr), F_pen=np.linalg.norm(F_pen),
                              F_tot=np.linalg.norm(Fx)))
