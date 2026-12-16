@@ -46,8 +46,11 @@ def replay(job):
     p["relief_cap"] = config.plant.relief_cap
     ctrl = C.make_ctrl(p, c)
     metrics, (t, states) = C.run_move(p, ctrl, start, target, **config.move)
+    comparison = {}
+    passed = True
     for key in ("E_mech_kJ", "err_boomtip_cm", "p_boom_max_bar", "p_boom_min_bar", "m_hat_end_kg"):
-        np.testing.assert_allclose(metrics[key], float(old[key]), rtol=1e-6, atol=1e-6)
+        comparison["delta_" + key] = metrics[key] - float(old[key])
+        passed &= bool(np.isclose(metrics[key], float(old[key]), rtol=1e-6, atol=1e-6))
     # Reconstruct the two measurements on the SAME frozen plant states.
     shadow = C.make_ctrl(p, c)
     ctrl.reset()
@@ -75,6 +78,8 @@ def replay(job):
     )
     return dict(
         controller=kind,
+        historical_match=passed,
+        **comparison,
         move=move,
         payload_kg=old["payload_kg"],
         start_deg=old["start_deg"],
@@ -102,5 +107,9 @@ if __name__ == "__main__":
         rows = list(pool.map(replay, [(k, m, cfg) for k in KINDS for m in cfg.moves]))
     write("b1", rows)
     run.finish(
-        {"cases": len(rows), "peak_gap_kg": float(max(r["peak_shadow_mass_gap_kg"] for r in rows))}
+        {
+            "cases": len(rows),
+            "failed_replays": sum(not r["historical_match"] for r in rows),
+            "peak_gap_kg": float(max(r["peak_shadow_mass_gap_kg"] for r in rows)),
+        }
     )
