@@ -1,6 +1,6 @@
 # Changelog
 
-[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 next.
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm force failed at 13.39%.
 
 Newest first. Older history: `git log` and the lab tables in README.md.
 

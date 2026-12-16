@@ -72,3 +72,79 @@ cohesionless presets. This comparison isolates the objective only.
 McKyes 1985 book and [Blouin et al. 2001](https://doi.org/10.1061/(ASCE)0893-1321(2001)14:3(102))
 full equation numbers remain unverified. Zotero lookup failed and the
 publisher abstract cannot close CHK-1. Do not replace the soil law.
+
+## L25 — Loaded mechanical ledger passes the 1% numerical check
+
+Start from the original stiff-dig plant. No baseline files are rewritten.
+[Work ledger](../rl/j1_l25.csv) and [paired diagnostics](../rl/j1_review.pdf).
+Run from root with the project environment activated.
+
+```bash
+python -m tools.j1_energy
+matlab -batch "addpath('matlab/flex8dof'); j1_clay"
+```
+
+Python 5244d56 uses the L24 reference, L25 held soil wrench and mass updates
+every 50 ms. Radau tolerances are 1e−6 relative, 1e−8 absolute. Trapezoid
+quadrature uses both endpoints of each interval with its own held command.
+5 ms and 2.5 ms are two quadratures of one solution. They do not test contact
+update convergence. Continuous stiffness varies with pose, including clipping
+of chamber volumes at stroke bounds.
+
+The workbook specifies 1% without a denominator. Use gross positive actuator
+input before explicit boom loss, summed by axis. For comparison the clay
+residual is also below 1% of net input. Report signed work in kJ with
+negative work columns stored as magnitudes. At fixed mass the stored energy
+is ½vᵀMv + ½ωᵀJω + Σmgz + ½eᵀK(q)e where e = θ − q. Count signed energy
+jumps from changing mass and inertia at unchanged state, using the same
+height datum. These are model bookkeeping terms, with no impact model.
+Held contact work uses τ_extᵀΔq. Losses include boom friction/throttle,
+actuator drag and relative damping. The tested residual is
+
+R = input − negative − loss − damping + contact + mass jumps − Δstorage.
+
+The model omits the configuration reaction for variable K. The separate
+diagnostic R + ∫½eᵀ(dK)e isolates that contribution. The pass flag uses
+**uncorrected** |R| / input. This does not establish thermodynamic closure
+for a hydraulic circuit.
+
+| Case at 2.5 ms | Payload kg | Force kN | Drive / backdrive kJ after boom loss | Error % |
+|---|---:|---:|---:|---:|
+| Sand | 1625.32 | 17.074 | 441.676 / 271.063 | 0.0206 |
+| Clay | 1380.53 | 54.257 | 507.454 / 271.032 | 0.0309 |
+| Gravel | 1614.82 | 37.689 | 503.261 / 273.508 | 0.0302 |
+| No resistance, prescribed full load | 2286.00 | 0 | 438.468 / 280.008 | 0.0290 |
+| Clay, minimize weight factor | 1380.34 | 54.272 | 507.475 / 271.032 | 0.0309 |
+
+Both swing settings give identical baseline results without sampled clipping.
+Different payloads preclude attributing the entire difference to resistance.
+Only clay has nonzero cohesion/adhesion here. Its alternative objective changes
+drive work by 0.022 kJ. This is smaller than the quadrature sensitivity.
+The physical soil law remains open. In baseline clay, contact work was
+−132.202 kJ, net mass transfer −103.132 kJ, storage change −5.465 kJ and
+R = 0.157 kJ. Signed negative power is no guarantee of recoverable energy.
+
+MATLAB 2f2b0c8 [ode15s replay](../rl/j1_clay_matlab.csv) integrates the
+same held generalized loads and post-dig boom commands, with live actuator
+loops. Positive and negative work are 507.4536 and 271.0332 kJ. At 360
+shared interval endpoints [maximum discrepancies](../rl/j1_clay_parity.csv)
+are 0.000334°, 2.17e−6 rad/s and 0.000482 bar. This does not independently
+predict soil or payload. Work differs from older rounded phase sums due to
+sampling, phase boundaries and held-input discontinuities.
+
+## 3D-1 and 3D-4 — Commissioning record
+
+DX300 v3 [Lift test](../rl/j1_lift.csv) adf966c assembled and returned
+122.791 kN with 350 bar active and 400 bar reactive limits. Pin columns in
+kN. These are default force-test settings. This is neither a normal mode
+323.6 bar check nor a tipping chart. GPU readback warnings occurred.
+The original unloaded half-step files reproduce 1.589/1.431/1.525 mm
+and 3.73/5.91/5.67% in boom, arm and bucket order.
+
+The [sand comparison](../rl/j1_sand_parity.csv) 116eb63 uses 1 s stationary
+lead-in, no preview, 5 ms filter stages, ≤0.5 ms solver steps and all 1,801
+original 10 ms timestamps. Soil is held every 50 ms with the translated
+moment and payload gravity through dump. Positive cylinder work in Python
+vs Simscape is 269.15/271.43, 88.38/88.93 and 36.34/36.48 kJ.
+Arm force NRMSE **fails**, 13.39% versus 10%, even though extension is
+within 2 mm. Boom and bucket reach 4.23% and 9.31%. Preserve this failure.
