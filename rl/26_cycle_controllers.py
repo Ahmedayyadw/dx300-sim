@@ -24,16 +24,16 @@ from dx300sim import flex8dof_ctrl as C  # noqa: E402
 from dx300sim import flex8dof_cycle as Y  # noqa: E402
 
 OUT = os.path.join(HERE, "26_cycle_controllers.csv")
-CTRLS = ("pd", "pd_dig", "lqr", "adrc")
+CTRLS = ("pd", "pd_dig", "lqr", "adrc", "lqr_dig", "adrc_dig")   # *_dig: stiff digging mode in the dig (L27)
 RELIEF, RELIEF_SWING = 323.6, 275.0
 
 
 def make(p, name, cfg):
     if name in ("pd", "pd_dig"):
         return Y.CyclePD(p, kp=cfg.controller.kp, kd=cfg.controller.kd)
-    if name == "lqr":
+    if name in ("lqr", "lqr_dig"):
         return Y.CycleLQR(p, q_e=3.0, q_w=1.0)
-    if name == "adrc":
+    if name in ("adrc", "adrc_dig"):
         return Y.CycleADRC(p, wc=1.7, wo_ratio=4.0)
     raise ValueError(name)
 
@@ -46,7 +46,7 @@ def run(soil_key, name):
     ref = Y.Reference(OmegaConf.to_container(cfg.waypoints), cfg.reference.vmax, cfg.reference.amax, cfg.reference.dwell)
     soil = None if soil_key == "none" else B.SoilContact(soil_key)
     h = Y.run_cycle(p, ref, make(p, name, cfg), dt=cfg.sim.dt, fine=cfg.sim.fine, pin_every=10, soil=soil,
-                    stiff_boom=("dig",) if name == "pd_dig" else ())
+                    stiff_boom=("dig",) if name.endswith("_dig") else ())
     ph = Y.phase_summary(h, ref)
     dig = next(s for s in ref.segments if s['name'] == 'dig')
     m = (h['t'] >= dig['t_start']) & (h['t'] <= dig['t_end'])
@@ -80,16 +80,16 @@ def plot():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     rows = list(csv.DictReader(open(OUT)))
-    soils = ["sand", "clay", "gravel"]; col = {"pd": "#257de0", "pd_dig": "#00b894", "lqr": "#8a6dd8", "adrc": "#5f5f5f"}
-    lab = {"pd": "economical PD", "pd_dig": "PD + digging mode", "lqr": "LQR (3, 1)", "adrc": "ADRC (1.7)"}
+    soils = ["sand", "clay", "gravel"]; col = {"pd": "#257de0", "pd_dig": "#00b894", "lqr": "#8a6dd8", "adrc": "#5f5f5f", "lqr_dig": "#c08ee0", "adrc_dig": "#a8a8a8"}
+    lab = {"pd": "economical PD", "pd_dig": "PD + digging mode", "lqr": "LQR (3, 1)", "adrc": "ADRC (1.7)", "lqr_dig": "LQR + digging mode", "adrc_dig": "ADRC + digging mode"}
     plt.rcParams.update({"font.size": 8, "font.family": "serif"})
     fig, axs = plt.subplots(1, 3, figsize=(7.2, 2.5))
     keys = [("soil_kg", "Soil collected [kg]"), ("dig_E_kJ", "Dig energy [kJ]"), ("cycle_E_kJ", "Cycle drive energy [kJ]")]
-    w = 0.2
+    w = 0.8/len(CTRLS)
     for a, (k, t) in zip(axs, keys):
         for j, c in enumerate(CTRLS):
             v = [next((float(r[k]) for r in rows if r['soil'] == s and r['controller'] == c), np.nan) for s in soils]
-            a.bar(np.arange(3) + (j - 1.5)*w, v, w, color=col[c], label=lab[c])
+            a.bar(np.arange(3) + (j - (len(CTRLS) - 1)/2)*w, v, w, color=col[c], label=lab[c])
         a.set_xticks(range(3)); a.set_xticklabels(soils); a.set_title(t, fontsize=8)
         for sp in ("top", "right"):
             a.spines[sp].set_visible(False)

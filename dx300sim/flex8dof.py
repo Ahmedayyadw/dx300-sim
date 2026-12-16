@@ -187,9 +187,19 @@ def boom_losses(q, thd, p):
     return tf + tl
 
 
+def spring_torque(q, qd, th, thd, p):
+    """Torque the oil column transmits to the links, K(th - q) + D(thd - qd). With p['relief_cap'] (opt-in,
+    default off) the chamber side is limited to the relief torque as well: above the relief pressure the
+    valve opens and the column cannot push harder, so the link sees at most relief_limits(q)."""
+    s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
+    if p.get('relief_cap') and p.get('sat'):
+        tmin, tmax = relief_limits(q, p); s = np.clip(s, tmin, tmax)
+    return s
+
+
 def dyn(t, x, p):
     q, qd, th, thd = x[:4], x[4:8], x[8:12], x[12:16]
-    s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
+    s = spring_torque(q, qd, th, thd, p)
     tau = actuator_torque(t, x, p)
     if p.get('boom_losses'):
         tau = tau.copy(); tau[1] -= boom_losses(q, thd[1], p)
@@ -227,7 +237,7 @@ def forces(t, x, p):
     columns radial, tangential, vertical)."""
     q, qd, th, thd = x[:4], x[4:8], x[8:12], x[12:16]
     qdd = dyn(t, x, p)[4:8]
-    s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
+    s = spring_torque(q, qd, th, thd, p)
     arms = cyl_arms(q, p)
     F = s[1:]/arms
     pr = np.empty(3)

@@ -11,7 +11,7 @@ for i = 1:numel(P.bodyGroups)
     nm = char(P.bodyGroups(i).name);
     if any(strcmp(nm, {'ExcavatorBase','Chassis'})), continue, end
     m0 = 0; for j = 1:numel(P.bodyGroups(i).subGroups), m0 = m0 + P.bodyGroups(i).subGroups(j).inertialProperties.mass; end
-    if isKey(target, nm), s = target(nm)/m0; else, s = 1e-3; end
+    if isKey(target, nm), s = target(nm)/m0; elseif m0 > 1, s = 1e-3; else, s = 1; end   % idempotent
     for j = 1:numel(P.bodyGroups(i).subGroups)
         ip = P.bodyGroups(i).subGroups(j).inertialProperties;
         ip.mass = ip.mass*s; ip.momentsOfInertia = ip.momentsOfInertia*s; ip.productsOfInertia = ip.productsOfInertia*s;
