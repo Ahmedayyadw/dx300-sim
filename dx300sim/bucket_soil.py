@@ -14,7 +14,7 @@ Geometry: the ground surface is the horizontal line through the tip at the start
 touches the surface there); d = depth of the tip below it. Blade = bucket floor line from the tip
 towards the bucket pivot; alpha = angle between that line and the reversed travel direction,
 clipped to [10, 90] deg (the FEE is not defined outside).
-Quasi-static check: the joint torques the soil asks for, tau = G(q, m_s) + J^T F (F = components 1,3,4,5),
+Quasi-static check: the joint torques the soil asks for, tau = G(q, m_s) - J^T F (F = components 1,3,4,5),
 are compared with the relief torque limits of each joint (flex8dof.relief_limits).
 """
 import math
@@ -71,7 +71,7 @@ def dig_forces(ref, p, soil_key, width=S.BUCKET_WIDTH_M, dt=0.01, seg_name="dig"
         F_pen = -SIGMA_PEN_PA[soil_key]*TEETH_AREA_M2*u if d > 0 else np.zeros(2)
         F_ext = F_cut + F_in + F_fr + F_pen
         pp = C.with_payload(p, m_s)
-        tau = F.fd.G(q, pp['P'])[1:4] + J.T @ F_ext
+        tau = F.fd.G(q, pp['P'])[1:4] - J.T @ F_ext
         tmin, tmax = F.relief_limits(q, p)
         use = [tau[i]/tmax[i+1] if tau[i] >= 0 else tau[i]/tmin[i+1] for i in range(3)]   # 1.0 = relief
         for k, val in zip(out, (t, tip[0], tip[1], d, alpha, V, m_s, np.linalg.norm(F_cut), np.linalg.norm(F_w),
