@@ -52,3 +52,17 @@ def test_lift_segment_excludes_mass_switch():
     assert np.all(np.diff(times) > 0)
     assert times[0] == 3.8 and len(times) == 555
     assert times[-1] < 9.35
+
+
+def test_work_channels_separate_simultaneous_axes():
+    from tools.j1_energy_movie import ledger
+
+    x = ledger(np.array([0.0, 1.0, 2.0]), np.array([[3.0, -2.0], [3.0, -2.0], [3.0, -2.0]]))
+    np.testing.assert_allclose(x[-1], [6.0, 4.0, 4.0])
+
+
+def test_sustained_band_and_late_exit():
+    from tools.j1_matrix import settled
+
+    assert settled(np.array([1.0, 0.0, 1.0, 0.0]), 0.1, 0.05) == pytest.approx(0.15)
+    assert np.isnan(settled(np.array([1.0, 0.0, 1.0]), 0.1, 0.05))

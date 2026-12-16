@@ -55,17 +55,22 @@ def estimate(states, t, link, p):
     return residual / scale
 
 
-def case(job):
+def case(job, audit=None):
     cfg, kind, move, mode, fine = job
     old = baseline(kind, True)[move]
     mass = float(old["payload_kg"])
+    if audit is not None:
+        mass = audit.initial
     start, target = C.scenarios(**cfg.scenarios)[move]
     p = C.setup(mass, cfg.relief, cfg.plant.boom_losses, cfg.plant.arm_bucket_pins)
     p["relief_cap"] = True
     cfg.ctrl.type = kind
+    plant = p
+    if audit is not None:
+        plant = audit.perturb(p)
     ctrl = C.make_ctrl(p, cfg.ctrl)
     q = np.array([0.0, start, np.radians(C.ARM_DEG), np.radians(C.BUCKET_DEG)])
-    g = D.G(q, p["P"])
+    g = D.G(q, plant["P"])
     u = q + np.linalg.solve(F.kvec(q, p), g)
     x = np.r_[q, np.zeros(4), u, np.zeros(4)]
 
@@ -74,7 +79,7 @@ def case(job):
         tau[1] = request
         return tau
 
-    p["tau_fn"] = drive
+    plant["tau_fn"] = drive
     dt = cfg.move.dt
     n = round(dt / fine)
     assert np.isclose(n * fine, dt) and np.isclose(dt, ctrl.dt)
@@ -85,10 +90,13 @@ def case(job):
     work = clip = 0.0
     for i in range(round(cfg.move.T / dt)):
         t0 = i * dt
+        if audit is not None and np.isclose(t0, cfg.switch_s):
+            mass = audit.final
+            plant = C.with_payload(plant, mass)
         request = ctrl(x, target, p)
         errors.append(ctrl.m_hat - mass)
         sol = solve_ivp(
-            lambda t, y: F.dyn(t, y, p),
+            lambda t, y: F.dyn(t, y, plant),
             (t0, t0 + dt),
             x,
             method="Radau",
@@ -100,14 +108,17 @@ def case(job):
             raise RuntimeError(sol.message)
         X = np.vstack([x, sol.y.T])
         t = np.r_[t0, sol.t]
-        raw, link, applied = np.array([sense(y, request, p) for y in X]).T
+        raw, link, applied = np.array([sense(y, request, plant) for y in X]).T
         work += trapezoid(abs(link * X[:, 5]), t)
         clip += trapezoid((applied != request).astype(float), t)
         gaps.append(abs(np.mean(raw - link)))
+        factor = 1.0
+        if audit is not None:
+            factor = audit.observe(t, X, mass, ctrl.m_hat, request, raw, link, applied, plant, p)
         if mode in ("raw", "transmitted"):
-            ctrl.measured(np.mean(raw if mode == "raw" else link))
+            ctrl.measured(factor * np.mean(raw if mode == "raw" else link))
         elif mode == "weighted":
-            a, b = observation(X, t, link, p)
+            a, b = observation(X, t, factor * link, p)
             updated, info = fit(ctrl.m_hat, info, a, b, ctrl.alpha)
             ctrl.m_hat = float(np.clip(updated, 0, 2 * C.PAYLOAD_FULL_KG))
             ctrl.prev = None
