@@ -26,7 +26,7 @@ def feedback(u, request, applied, scale):
     return u + (applied - request) / scale
 
 
-def estimate(states, t, link, p):
+def observation(states, t, link, p):
     """Quadrature of boom-row inverse dynamics. Free motion, constant mass per hold."""
     q, v = states[:, :4], states[:, 4:8]
 
@@ -38,9 +38,21 @@ def estimate(states, t, link, p):
 
     empty = impulse(0)
     scale = impulse(C.PAYLOAD_FULL_KG) - empty
-    if abs(scale) <= np.finfo(float).eps * max(1, abs(empty)):
+    return scale / C.PAYLOAD_FULL_KG, trapezoid(link, t) - empty
+
+
+def fit(mass, info, leverage, residual, alpha):
+    updated = (1 - alpha) * info + alpha * leverage**2
+    if updated == 0:
+        return mass, 0.0
+    return mass + alpha * leverage * (residual - leverage * mass) / updated, updated
+
+
+def estimate(states, t, link, p):
+    scale, residual = observation(states, t, link, p)
+    if abs(scale) <= np.finfo(float).eps:
         raise ValueError("Unobservable payload")
-    return (trapezoid(link, t) - empty) * C.PAYLOAD_FULL_KG / scale
+    return residual / scale
 
 
 def case(job):
@@ -66,6 +78,8 @@ def case(job):
     dt = cfg.move.dt
     n = round(dt / fine)
     assert np.isclose(n * fine, dt) and np.isclose(dt, ctrl.dt)
+    # Initialize information with one static-equilibrium sensitivity squared.
+    info = (dt * (D.G(q, C.with_payload(p, 1)["P"])[1] - D.G(q, C.with_payload(p, 0)["P"])[1])) ** 2
     errors = []
     gaps = []
     work = clip = 0.0
@@ -92,13 +106,18 @@ def case(job):
         gaps.append(abs(np.mean(raw - link)))
         if mode in ("raw", "transmitted"):
             ctrl.measured(np.mean(raw if mode == "raw" else link))
+        elif mode == "weighted":
+            a, b = observation(X, t, link, p)
+            updated, info = fit(ctrl.m_hat, info, a, b, ctrl.alpha)
+            ctrl.m_hat = float(np.clip(updated, 0, 2 * C.PAYLOAD_FULL_KG))
+            ctrl.prev = None
         else:
             observed = estimate(X, t, link, p)
             ctrl.m_hat = float(
                 np.clip(ctrl.m_hat + ctrl.alpha * (observed - ctrl.m_hat), 0, 2 * C.PAYLOAD_FULL_KG)
             )
             ctrl.prev = None
-        if mode == "applied" and kind == "adrc":
+        if mode in ("applied", "weighted") and kind == "adrc":
             ctrl.u_prev = feedback(ctrl.u_prev, request, trapezoid(applied, t) / dt, ctrl.k_ref)
         x = X[-1]
     work /= 1000
@@ -129,7 +148,14 @@ if __name__ == "__main__":
     cfg.ctrl.type = "paired"
     cfg.out_csv = "rl/j1_link.csv"
     runlog.set_global_seed(cfg.seed)
-    run = runlog.start_run("j1_link", cfg, cfg.seed)
+    import sys
+
+    weighted = sys.argv[1:] == ["--weighted"]
+    name = "weighted" if weighted else "link"
+    if weighted:
+        cfg.modes = ["weighted"]
+        cfg.out_csv = "rl/j1_weighted.csv"
+    run = runlog.start_run("j1_" + name, cfg, cfg.seed)
     jobs = [
         (cfg, k, m, v, cfg.fine_s)
         for k in KINDS
@@ -137,10 +163,18 @@ if __name__ == "__main__":
         for v in cfg.modes
         if v != "applied" or k == "adrc"
     ]
-    jobs.extend((cfg, "lqr", m, "coupled", cfg.refine_s) for m in cfg.moves)
+    if weighted:
+        jobs.extend((cfg, k, m, "weighted", cfg.refine_s) for k in KINDS for m in cfg.moves)
+    else:
+        jobs.extend((cfg, "lqr", m, "coupled", cfg.refine_s) for m in cfg.moves)
     with ProcessPoolExecutor(max_workers=cfg.workers) as pool:
         rows = list(pool.map(case, jobs))
-    write("link", rows)
+    write(name, rows)
+    if weighted:
+        run.finish(
+            {"cases": len(rows), "peak_kg": float(max(r["peak_estimate_error_kg"] for r in rows))}
+        )
+        sys.exit(0)
     run.finish(
         {
             "cases": len(rows),

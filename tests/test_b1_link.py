@@ -34,3 +34,21 @@ def test_saturation_separates_command_and_measurement():
     assert raw > link > 0 > applied
     assert feedback(0.4, 10, 8, 20) == pytest.approx(0.3)
     assert feedback(0.4, 10, 10, 20) == pytest.approx(0.4)
+
+
+def test_weighted_fit_has_no_update_for_zero_leverage():
+    from tools.j1_link import fit
+
+    assert fit(100, 4, 0, 99, 0.2) == pytest.approx((100, 3.2))
+    assert fit(100, 4, 2, 400, 0.2) == pytest.approx((120, 4))
+
+
+def test_lift_segment_excludes_mass_switch():
+    from tools.j1_attached import window
+    from tools.motion_review import load
+
+    py = load("rl/3d4_cycle_sand_stiffdig_dx300geom.csv")
+    times = py["t"][window(py["t"])]
+    assert np.all(np.diff(times) > 0)
+    assert times[0] == 3.8 and len(times) == 555
+    assert times[-1] < 9.35
