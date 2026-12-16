@@ -1,0 +1,7 @@
+seed: 0
+fine_s: 0.005
+refine_s: 0.0025
+rtol: 1e-6
+atol: 1e-8
+workers: 3
+modes: [raw, transmitted, coupled, applied]
