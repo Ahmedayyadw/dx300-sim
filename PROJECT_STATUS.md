@@ -1,5 +1,7 @@
 # Project status • 16 December 2026
 
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 and loaded energy checks follow.
+
 [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) remains a draft
 from `feat/b1-lqr-adrc` to `master`. Do not merge without explicit approval.
 The [original J1 Plan v3 audit](docs/j1_plan_v3_audit.md) supersedes earlier

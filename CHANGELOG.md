@@ -1,5 +1,7 @@
 # Changelog
 
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 and loaded energy checks follow.
+
 Newest first. Older history: `git log` and the lab tables in README.md.
 
 ## Unreleased (`feat/b1-lqr-adrc`)
