@@ -6,7 +6,7 @@
   three extra historical rows and original v3 workbook SHA-256 in the audit.
   No active simulation identified. CPU 16 logical, 7.4 GiB available RAM,
   swap nearly full, 40 GiB disk free, NVIDIA driver unavailable. Run serially.
-- [ ] P1–2. Preserve L27 prototype, test normalized reward, three short SAC
+- [x] P1–2. Preserve L27 prototype, test normalized reward, three short SAC
   updates and restoration. AGENTS.md and CLAUDE.md reserve long runs for user.
 - [ ] P3–5. Check attachment geometry and stroke feasibility, pump work and
   independent MATLAB cycle quantities.
@@ -40,3 +40,45 @@ most 2% of their mean, all five finish with matched payload (relative
 larger than PD. The 2% is a protocol assumption, not a workbook criterion.
 Report performance separately from plateau. All three must converge before
 L28. Smoke runs are excluded regardless of their results.
+
+## P1–2 · d2fd802
+
+The [three pilots](../rl/j1_pilot.csv) completed 360 training transitions
+and 360 deterministic clay evaluation steps each. [Time traces](../rl/j1_pilot.pdf).
+No holdout inspected. Peak pressure ratio uses transmitted spring torque
+divided by its signed relief torque at every 2.5 ms output. It is a
+one-sided equivalent pressure check, with no valve dynamics. Zero sampled
+violations. All payloads matched. Seeds 0 and 1 missed the terminal PD
+screen. None demonstrate convergence. PD reward −720 by construction.
+Mean ± sample SD across three evaluations was −722.14 ± 94.51,
+0.013459 ± 0.001763 rad and 507.028 ± 0.762 kJ. Tracking-only costs
+vary far more than work-only costs. Equal total weighting does not imply
+equal gradient scales. The legacy reward includes angular velocity,
+which the new objective omits to target position and work directly.
+Ablation is offline rescoring, not retraining. No learning curve or moving
+average is meaningful with one episode per seed.
+
+Reproduce from the root with the venv active. The first loop is the
+pilot. The second is the separate user-launched full experiment.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+for seed in 0 1 2; do python -m tools.j1_protocol --seed "$seed" || break; done
+python -m tools.j1_pilot runs/20261217-02*_j1_protocol_s?
+for seed in 0 1 2; do python -m tools.j1_protocol --full --seed "$seed" || break; done
+```
+
+Use explicit new run folders for new summaries. For resumption append
+`--resume runs/<full-run-id>/episode_0010` to the matching single-seed
+full command, substituting the latest block with progress.json. Load
+only trusted local checkpoints. Pilot checkpoints cannot enter the full
+cohort. Policy, optimizer, entropy, replay buffer and RNG state saved.
+Verified first-action equality and buffer length after pilot reload.
+Full resumed training equivalence has not been demonstrated.
+The pilot took 55–58 s per seed including evaluation. Allow approximately
+7–10 CPU hours serial for 810 training plus 87 evaluation episodes,
+subject to CPU load and solver variability. Budget about 2 GiB for
+checkpoints. SAC uses MLP, Adam learning rate 0.0003, undiscounted finite
+horizon, automatic entropy, 100 random initial steps and one gradient
+step per step thereafter, batch 256. See [config](../configs/27_j1_protocol.yaml).
+162 tests passed after this integration, four Gymnasium warnings.
