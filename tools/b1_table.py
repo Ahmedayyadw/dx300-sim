@@ -1,11 +1,18 @@
-"""Lab B1 + R1: PD vs LQR vs ADRC on 100 unseen moves, 4 payload variants (tools/b1_final.sh outputs)."""
+"""Lab B1 + R1: PD vs LQR vs ADRC on 100 unseen moves, 4 payload variants (tools/b1_final.sh outputs).
+
+--suffix _cap summarizes the relief-cap run (tools/b1_relief_cap.sh) into rl/b1_summary_cap.csv.
+"""
+import argparse
 import csv
 import os
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = [("PD", "rl/b1_pd_new100_variants.csv"), ("LQR", "rl/b1_lqr_new100_variants.csv"), ("ADRC", "rl/b1_adrc_new100_variants.csv")]
+ap = argparse.ArgumentParser()
+ap.add_argument("--suffix", default="", help="input/output suffix, e.g. _cap for the relief-cap run")
+SUF = ap.parse_args().suffix
+FILES = [(n, f"rl/b1_{n.lower()}_new100_variants{SUF}.csv") for n in ("PD", "LQR", "ADRC")]
 rows = []
 for name, f in FILES:
     path = os.path.join(HERE, f)
@@ -19,7 +26,7 @@ for name, f in FILES:
                          E_pump_kJ=np.mean([float(a["E_pump_kJ"]) for a in x]),
                          p_max_bar=max(float(a["p_boom_max_bar"]) for a in x),
                          buckettip_max_cm=max(float(a["err_buckettip_cm"]) for a in x)))
-with open(os.path.join(HERE, "rl/b1_summary.csv"), "w", newline="") as fh:
+with open(os.path.join(HERE, f"rl/b1_summary{SUF}.csv"), "w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader()
     w.writerows([{k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()} for r in rows])
 for r in rows:
