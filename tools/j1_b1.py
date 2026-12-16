@@ -89,6 +89,7 @@ def replay(job):
 
 if __name__ == "__main__":
     cfg = OmegaConf.load("configs/15_flex8dof_pd.yaml")
+    del cfg.hydra  # Output-directory interpolation requires the Hydra launcher.
     cfg.scenarios = OmegaConf.load("configs/j1_checks.yaml").b1
     cfg.plant.relief_cap = True
     cfg.variants = ["baseline"]
