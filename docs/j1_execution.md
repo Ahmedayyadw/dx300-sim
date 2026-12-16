@@ -268,3 +268,82 @@ motor/inverter efficiency map, battery pack or SOC trajectory here.
 Options outside J1 are direct hydraulic reuse, storage-assisted boom
 recovery or electric swing. Architecture selection needs authorization
 and component measurements. No fuel saving or efficiency claim.
+
+## L26 — Matched controller comparison
+
+Run `python -m tools.j1_l26` (55e92cf). The [ledger](../rl/j1_l26.csv)
+contains nine simulations evaluated at the two L25 quadratures.
+Fix the historical swing setting at 275 bar and use the same payload
+updates, reference and soil law. The common continuous actuator loop
+executes digging. The sampled boom controller changes after digging.
+Record commands as applied without stepping the ADRC observer twice.
+The PD subset reproduces every L25 field for these cases.
+
+| Soil | PD drive kJ | LQR drive kJ | ADRC drive kJ | Peak boom error ° (PD / LQR / ADRC) |
+|---|---:|---:|---:|---|
+| Sand | 441.676 | 437.901 | 445.425 | 2.269 / 1.475 / 2.551 |
+| Clay | 507.454 | 504.041 | 511.052 | 2.247 / 1.448 / 2.497 |
+| Gravel | 503.261 | 499.502 | 507.003 | 2.268 / 1.474 / 2.548 |
+
+At 2.5 ms the largest cylinder and swing pressures were 165.587 and
+238.075 bar. All nine had zero sampled clipping and exceedance.
+Clay B3 peaked at 307.555 kN for all three, sampled every 10 ms.
+The maximum energy residual across both quadratures was 0.04775%.
+The CSV pass flag applies to mechanical closure only. No new accuracy
+threshold. These data cannot rank digging controllers or robustness.
+The B1 capped estimator and ADRC previous-command paths require separate
+saturated tests before interpreting the wider controller matrix.
+See [engineering review](engineering_review.md). No long training launched.
+
+## 3D-2 — Hydraulic integration runs, machine power check fails
+
+[Plant results](../rl/j1_fluids.csv) · [pump checks](../rl/j1_pump.csv)
+· [pressure and power figure](../rl/j1_pump.pdf).
+
+The existing Excavator_Complete model couples pumps, valves, cylinders
+and multibody motion. The reversible script selects its **own** 31 s
+loadedBucketDigCycle. Do not subtract its energy from the 18 s L25 ledger.
+The first attempt c14b008 lost the export path after model callbacks.
+A fresh run b181a29 resolved it from the open project and saved the log.
+MATLAB R2026b Update 3 with Simulink, Simscape, Multibody and Fluids
+ran locally. The run used the project's unchanged variable-step ode23t
+configuration, maximum step 0.1 s, 10,429 logged times. No tolerance
+sweep. Use the project settings for reproduction. After the project loop
+above run from the repository root with the virtual environment active.
+
+```bash
+matlab -batch "addpath('matlab/flex8dof'); j1_pump_log"
+python -m tools.j1_pump_plot
+```
+
+The pump, swing and function settings in bar were 323.61945, 269.7 and
+400. The pump regulation range is 5 bar in Excavator_Init_Params.
+Differential pump pressures peaked at 326.75 and 326.97 bar, within that
+range. Trapezoid integration of the sampled exceedance indicators gave
+7.94 and 11.39 s respectively. This does not directly measure valve flow.
+Swing A/B reached 273.14/272.43 bar. Boom head and stick rod reached
+400.07/402.85 bar. Chamber sensors and pump differentials are distinct.
+A pump relief setting alone does not limit cylinder loads to that value.
+
+The 30–525 cm³/rev demo limits allowed peaks of 433.33 and 466.67
+cm³/rev at 1,500 rpm, with B-port flow magnitudes up to 643.84 and
+698.13 L/min. The shop manual SP000068 p.6 identifies a K5V140 tandem
+pump. SP002026 p.17 lists 200 PS at 1,900 rpm, equivalent to 147.10 kW.
+Use this as a reference, without assuming a torque curve at 1,500 rpm.
+The combined shafts peaked at 544.07 kW and delivered 5,545.29 kJ.
+Even average demand (178.88 kW) exceeds the rating. Integrating only
+positive excess above rated yields 3,188.26 kJ. **Reject this plant
+configuration for DX300 energy predictions.** Verify pump displacement,
+speed command, shared torque control, pressure-flow maps and valve curves
+before a paired experiment. Do not substitute the SLR pump map.
+
+Pump audit 38542ab and f572d13 uses signed flow into each pump.
+Sum −(pA QA + pB QB)/600 in kW with bar and L/min. Port work was
+5,475.23 kJ while the internal hydraulic power integral equalled
+shaft work to displayed precision. The two volumetric flows differ
+as density changes by up to 24.18 kg/m³ across a pump. Peak absolute
+(ρA QA + ρB QB)/60000 was below 4e−15 kg/s. Logged leakage was zero.
+Do not interpret the 70.06 kJ difference as measured loss or efficiency.
+Full closure needs fluid storage, line, throttle and relief flows and
+actuator work on the same time grid. The local MAT and native trace
+remain in runs/. No SLX file was saved.
