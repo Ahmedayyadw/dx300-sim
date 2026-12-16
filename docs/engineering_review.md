@@ -123,8 +123,8 @@ The existing observer uses five held-measurement Euler substeps. The stiff plant
 Radau. The [constant-disturbance test](../tests/test_b1_controllers.py) is an idealized
 check. The observer remembers the requested input even under saturation. The B1
 estimator reconstructs *raw* spring torque even with the cap enabled and subtracts
-an approximate loss based on link speed. Check this sensor assumption in a separate
-benchmark before interpreting small differences. Historical controller data are unchanged.
+an approximate loss based on link speed. The [paired signal check](j1_execution.md) found a peak 1,499.58 kg
+difference between estimators on LQR move 70 with motion held fixed. Historical controller data are unchanged.
 
 B1 shares the payload estimator, 100 start/target pairs (seed 123), 10 s horizon and
 load steps at 5 s across controllers. Baseline carries 2,286 kg, half-fill goes from

@@ -362,3 +362,108 @@ Do not interpret the 70.06 kJ difference as measured loss or efficiency.
 Full closure needs fluid storage, line, throttle and relief flows and
 actuator work on the same time grid. The local MAT and native trace
 remain in runs/. No SLX file was saved.
+
+## B1 — Saturated signal audit, ranking on hold
+
+The [single-thread](../rl/j1_b1.csv) and [default](../rl/j1_b1_default.csv)
+runs use the original 1.60 m B1 bucket, seed 123, 2,286 kg baseline,
+10 s moves, 50 ms commands and 5 ms output. Radau uses 1e−6 relative
+and 1e−8 absolute tolerance. Select each controller's largest absolute
+uncapped baseline pressure from the stored 100 cases. Run the union
+(moves 60 and 70) through all three historical capped controllers.
+These are deliberately selected stress cases, unsuitable for averages.
+
+```bash
+OPENBLAS_NUM_THREADS=1 python -m tools.j1_b1
+env -u OPENBLAS_NUM_THREADS python -m tools.j1_b1
+```
+
+The initial launch hit Hydra time interpolation outside the launcher.
+103d3d0 removed only launcher configuration. The strict replay check
+then stopped at the PD move 70 peak. fc2a44c preserved all failures as
+flags and signed differences with the same check per metric
+(|Δ| ≤ 1e−6 + 1e−6 |historical|, a software diagnostic). One thread
+failed PD and ADRC on move 70, including a PD difference of +0.000518
+bar and ADRC boom-tip error difference of +0.00000324 cm. With the
+thread override unset (1fb862d), all six matched exactly for absolute
+mechanical work, boom-tip error, pressure extrema and final estimated
+mass on this host. NumPy 2.5.4 and SciPy 1.18.1 matched the historical
+versions. Preserve both results. No general bitwise guarantee.
+
+At each control update, replay the existing estimator with the raw spring
+torque and a second estimator with capped transmission. Average each
+signal over the same eleven samples including both endpoints. The raw
+path reproduces the original final mass. Keep motion fixed and compare
+the estimators and their requested commands. On move 70, peak differences
+in estimated mass were 687.74 / 1,499.58 / 618.33 kg for PD / LQR / ADRC.
+Peak differences in command were 47.59 / 105.02 / 42.28 kN m. Actual
+command clipping lasted 0.05 / 0.20 / 0.05 s on the sampled grid.
+On move 60 only LQR showed a difference (709.60 kg). These are differences
+between estimators, not measured payload errors or closed-loop outcomes.
+ADRC still stores its requested feedback during clipping. Select the
+observable torque and observer input before changing any benchmark.
+The matched L26 controls use known payload, so this estimator discrepancy
+does not apply directly to those nine cases.
+
+## 3D-4 — Controlled payload decomposition
+
+The first comparisons differed in both the wrench and its implementation.
+2be6910 (results 2852557) isolates the terms using the identical six world components, 10 ms
+grid, common held soil, trajectory, filter and solver. The full wrench
+reproduces its original input array exactly. Compare normalized force
+RMS errors against the same Python force RMS, with the original 10% screen.
+
+| Payload terms imposed | Boom % | Arm % | Bucket % | Arm verdict |
+|---|---:|---:|---:|---|
+| [Gravity](../rl/j1_gravity_parity.csv) | 4.23 | 13.39 | 9.31 | Fail |
+| [Gravity and translation](../rl/j1_translation_parity.csv) | 2.32 | 5.52 | 4.58 | Pass |
+| [All, including rotation](../rl/j1_inertia_parity.csv) | 2.31 | 5.32 | 3.76 | Pass |
+
+The largest change comes from the imposed translational reaction.
+During lift/swing the arm RMS decreases from 5.39 to 0.48 to 0.41 kN.
+During dump it decreases from 9.04 to 2.03 to 1.71 kN. See
+[gravity phases](../rl/j1_gravity_phases.csv) and
+[translation phases](../rl/j1_translation_phases.csv).
+Prescribed travel stays unchanged. This explains the model discrepancy
+on this trajectory without establishing the real payload distribution.
+Regenerate in a separate checkout after the preceding sand setup.
+
+```bash
+python -m tools.j1_inertia gravity translation
+for task in gravity translation
+do
+  matlab -batch "set(groot,'defaultFigureVisible','off'); prj=openProject(fullfile(pwd,'matlab','excavator3d','dx300_excavator','Excavator_Simscape.prj')); payloadCase='$task'; j1_inertia_motion; bdclose('all'); close(prj)"
+  python -c "from tools.j1_report import sand; sand('$task')"
+done
+```
+
+## Verification, repository and next session
+
+Python 3.12.3 regression totals progressed from 123 at the preceding
+review through 124, 125, 126, 129, 131, 132, 133, 135, 136 and **137 passed,
+4 existing Gymnasium warnings**. Ruff and Black checks passed on the new
+Python tools and test module. These checks do not run the MATLAB project.
+MATLAB comparisons were run separately. No experimental measurements.
+
+On `feat/b1-lqr-adrc` keep [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41)
+in draft against master. The change set from eac7c48 adds checks under
+tools/, configs/, tests/, matlab/flex8dof/ and the adapted project's
+Scripts_Data/, compact evidence under rl/, six run records, and documentation.
+Use `git log --oneline eac7c48..HEAD` and `git diff --stat eac7c48..HEAD`
+for the complete commit and file manifest. Frozen labs, original models and
+baseline results are unchanged. Retain the recovered untracked files and
+three local historical log rows. Four new raw motion CSVs and raster copies
+of the PDF figures and two extra comparison PDFs stay local, alongside the ignored logs, MAT and GIF.
+
+1. **L26 and B1.** Agree the sensor and saturated observer convention before
+   re-ranking or replacing B1. Freeze common work and convergence criteria
+   for L27. L28 needs L26 and three converged full-cycle SAC seeds.
+2. **3D-2 through 3D-4.** Obtain the matched pump/engine data. Instrument
+   actual valve flows, load inputs and pin reactions. Compare the same
+   cycle in the coupled plant with signed port work and storage terms.
+3. **CHK-1, EXT-1, L23 and TIP-1.** Secure the primary equation pages,
+   matched serial specifications, soil tests, component inertias and load charts.
+   Keep both swing settings and the baseline soil law.
+4. **Publication.** Decide DEC-1 and the RT-1 cohort with the advisor.
+   No journal-level machine validation, hybrid design or field detector
+   is ready. Require a separate decision before extending the scope.

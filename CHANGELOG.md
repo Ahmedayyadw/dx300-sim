@@ -4,6 +4,8 @@
 
 [Matched L26](rl/j1_l26.csv) covers three soils and three controllers with a shared digging loop. The [Fluids run](rl/j1_pump.pdf) exceeded the engine reference at 544 kW peak. Keep that plant out of DX300 energy comparisons.
 
+[Matched sand replays](docs/j1_execution.md#3d-4--controlled-payload-decomposition) isolate translation as the largest correction. [B1 stress cases](rl/j1_b1_default.csv) reproduce the historical metrics, but the choice of torque signal changes the estimated payload substantially. Resolve that choice before ranking.
+
 Newest first. Older history: `git log` and the lab tables in README.md.
 
 ## Unreleased (`feat/b1-lqr-adrc`)

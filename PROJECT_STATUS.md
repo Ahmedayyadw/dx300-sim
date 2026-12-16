@@ -4,6 +4,8 @@
 
 [Matched L26](rl/j1_l26.csv) covers three soils and three controllers with a shared digging loop. The [Fluids run](rl/j1_pump.pdf) exceeded the engine reference at 544 kW peak. Keep that plant out of DX300 energy comparisons.
 
+[Matched sand replays](docs/j1_execution.md#3d-4--controlled-payload-decomposition) isolate translation as the largest correction. [B1 stress cases](rl/j1_b1_default.csv) reproduce the historical metrics, but the choice of torque signal changes the estimated payload substantially. Resolve that choice before ranking.
+
 [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) remains a draft
 from `feat/b1-lqr-adrc` to `master`. Do not merge without explicit approval.
 The [original J1 Plan v3 audit](docs/j1_plan_v3_audit.md) supersedes earlier
@@ -21,8 +23,8 @@ completion labels. See the [roadmap](ROADMAP.md) for dependencies.
 
 ## Verification boundary
 
-Python 3.12.3 reported 117 passed after repository recovery and 135 passed
-through pump accounting, with four existing Gymnasium warnings. MATLAB R2026b
+Python 3.12.3 reported 117 passed after repository recovery and 137 passed
+through B1 stress replay, with four existing Gymnasium warnings. MATLAB R2026b
 Update 3 executed the moving-arm cases locally. The [soil sweep](docs/soil_sensitivity.md)
 remains a sensitivity study. No field validation of loads, energy or pressures.
 Labs 01–14 are frozen. Some later scripts still lack Hydra configurations.
