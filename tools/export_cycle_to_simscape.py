@@ -41,14 +41,25 @@ def main(tag):
             ext[k] = v = np.minimum(v, STROKE_MODEL[k] - 0.001)
         flag = "OK" if (v.min() >= 0 and v.max() <= STROKE_MODEL[k]) else "OUTSIDE model stroke"
         print(f"{k:6s} extension {v.min()*1e3:7.1f} .. {v.max()*1e3:7.1f} mm (stroke {STROKE_MODEL[k]*1e3:.0f}) {flag}")
+    # soil load (Lab 25 log, one entry per 0.05 s control step from the dig start t = 0), moved from the tip to the
+    # bucket centre of mass (lc 0.70 m on the pivot -> tip line) where the Simscape External Force and Torque acts:
+    # force = tip soil force + soil weight m_s g (Python carries the soil as bucket mass), torque = (tip - com) x F_tip
+    soil = np.zeros((len(t), 3))
+    if 'Fr' in z.files:
+        n = len(z['Fr']); k = np.minimum((t/0.05).astype(int), n - 1); act = t < n*0.05
+        tip = np.c_[z['tip_r'], z['tip_z']]; piv = np.c_[z['piv_r'], z['piv_z']]
+        u = (tip - piv)/np.linalg.norm(tip - piv, axis=1)[:, None]; com = piv + 0.70*u; dl = tip - com
+        Fy = z['Fr']; Fz = z['Fz'] - z['m_s']*9.81; Tx = dl[:, 0]*z['Fz'] - dl[:, 1]*z['Fr']
+        soil[act] = np.c_[Fy, Fz, Tx][k[act]]/1e3
+        print(f"soil: {n} steps, peak |F| {np.max(np.hypot(Fy, z['Fz']))/1e3:.1f} kN, peak |T| {np.max(abs(Tx))/1e3:.1f} kN m, soil {z['m_s'][-1]:.0f} kg")
     out = os.path.join(ROOT, "rl", f"3d4_cycle_{tag}{'_dx300geom' if DX300_GEOM else ''}.csv")
     with open(out, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["t", "swing_deg", "boom_ext_mm", "stick_ext_mm", "bucket_ext_mm",
-                    "py_p_boom_bar", "py_p_arm_bar", "py_p_bucket_bar", "py_p_swing_bar"])
+                    "py_p_boom_bar", "py_p_arm_bar", "py_p_bucket_bar", "py_p_swing_bar", "soil_Fy_kN", "soil_Fz_kN", "soil_Tx_kNm"])
         for i in range(len(t)):
             w.writerow([f"{t[i]:.4f}", f"{math.degrees(q[i, 0]):.4f}", *(f"{ext[k][i]*1e3:.3f}" for k in ("boom", "stick", "bucket")),
-                        *(f"{v:.2f}" for v in z['pressure_bar'][i])])
+                        *(f"{v:.2f}" for v in z['pressure_bar'][i]), *(f"{v:.4f}" for v in soil[i])])
     print("wrote", out)
 
 

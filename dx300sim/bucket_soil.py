@@ -142,5 +142,6 @@ class SoilContact:
         self.F_tip = Fx.copy()             # last soil force on the tip (r, z) [N], for the pin loads
         self.log.append(dict(d=d, V=self.V, F_cut=np.linalg.norm(F_cut), F_w=np.linalg.norm(F_w),
                              F_in=np.linalg.norm(F_in), F_fr=np.linalg.norm(F_fr), F_pen=np.linalg.norm(F_pen),
-                             F_tot=np.linalg.norm(Fx)))
+                             F_tot=np.linalg.norm(Fx), Fr=float(Fx[0]), Fz=float(Fx[1]), tip_r=float(tip[0]), tip_z=float(tip[1]),
+                             piv_r=float(piv[0]), piv_z=float(piv[1]), m_s=self.m_s))   # vector + points: 3D-4 soil cross-check
         return np.concatenate([[0.0], J.T @ Fx])
