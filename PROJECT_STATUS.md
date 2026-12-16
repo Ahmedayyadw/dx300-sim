@@ -2,6 +2,8 @@
 
 [Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 
+[Matched L26](rl/j1_l26.csv) covers three soils and three controllers with a shared digging loop. The [Fluids run](rl/j1_pump.pdf) exceeded the engine reference at 544 kW peak. Keep that plant out of DX300 energy comparisons.
+
 [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) remains a draft
 from `feat/b1-lqr-adrc` to `master`. Do not merge without explicit approval.
 The [original J1 Plan v3 audit](docs/j1_plan_v3_audit.md) supersedes earlier
@@ -19,8 +21,8 @@ completion labels. See the [roadmap](ROADMAP.md) for dependencies.
 
 ## Verification boundary
 
-Python 3.12.3 reported 117 passed after repository recovery and 132 passed
-after timing tests, with four existing Gymnasium warnings. MATLAB R2026b
+Python 3.12.3 reported 117 passed after repository recovery and 135 passed
+through pump accounting, with four existing Gymnasium warnings. MATLAB R2026b
 Update 3 executed the moving-arm cases locally. The [soil sweep](docs/soil_sensitivity.md)
 remains a sensitivity study. No field validation of loads, energy or pressures.
 Labs 01–14 are frozen. Some later scripts still lack Hydra configurations.

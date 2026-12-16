@@ -1,5 +1,9 @@
 # Engineering review • 16 December 2026
 
+**Update.** The [execution record](j1_execution.md) extends this review
+with FIX-2, L25, matched L26 and the loaded sand replays. The Fluids demo
+exceeds the machine power reference. The evidence below records the earlier checks.
+
 ## What the evidence supports
 
 **Software verification** checks numerical identities, unit conversions, saturation,

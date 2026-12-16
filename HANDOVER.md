@@ -2,6 +2,8 @@
 
 [Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 
+[Matched L26](rl/j1_l26.csv) covers three soils and three controllers with a shared digging loop. The [Fluids run](rl/j1_pump.pdf) exceeded the engine reference at 544 kW peak. Keep that plant out of DX300 energy comparisons.
+
 Use the [original J1 Labs Plan v3 audit](docs/j1_plan_v3_audit.md) and
 [roadmap](ROADMAP.md). [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41)
 must remain in draft. No merge without explicit approval.
@@ -20,7 +22,8 @@ must remain in draft. No merge without explicit approval.
   requirements-math.txt are active. Local versions remain in the verified backup.
   Alternate writing plan, L25 summary and motion trace have names containing
   `local` and `3a21eb8`. The active run log is the exact union by ID of 99
-  incoming and 100 original rows, 102 unique. The three local-only historical
+  incoming and 100 original rows, 102 unique at recovery. Four new J1 runs
+  bring the local total to 106 and the committed total to 103. The three local-only historical
   records and recovered files were kept out of research commits.
 - Do not clean untracked files or regenerate historical results in place. Use
   a separate checkout for real runs. Activate `.venv` at the repo root. No
@@ -33,5 +36,5 @@ must remain in draft. No merge without explicit approval.
 2. Resolve B1 signal-path consistency before accepting L26. Keep common mass
    and motion definitions for L27 and L28. Do not launch long training here.
 3. Obtain the CHK-1 primary texts and EXT-1 data. Confirm venue and paper cohort.
-4. Check active relief variants and measured loads. Do not infer fuel savings
+4. Match pump torque control and measured loads. Do not infer fuel savings
    or machine health from generated signals. Keep PR #41 in draft.

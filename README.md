@@ -12,6 +12,9 @@ The sand arm force check failed with payload weight alone (13.39%) and passed
 with a prescribed inertial wrench (5.32%). See the [loaded comparison](rl/j1_inertia.pdf)
 and [simulated clay cycle](rl/j1_cycle.png). The repository's “Lab 27” digging mode
 extends L26, and its “Lab 28” soil sweep supports the soil analysis.
+[Nine matched L26 runs](rl/j1_l26.csv) compare post-dig control. The separate
+[Simscape Fluids demo](rl/j1_pump.pdf) demanded 544 kW at peak, well above
+the engine reference. Exclude it from machine consumption estimates.
 The original J1 L27 full-cycle SAC and L28 common benchmark remain open.
 
 ![Energy vs accuracy on the full model at 323.6 bar: economical PD, residual SAC, plain SAC and behaviour cloning](rl/20_p1_energy_accuracy_relief3236.png)

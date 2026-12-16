@@ -1,5 +1,9 @@
 # 3D-4 • Moving-arm Simscape comparison
 
+**Update.** The [execution record](j1_execution.md) extends this review
+with FIX-2, L25, matched L26 and the loaded sand replays. The Fluids demo
+exceeds the machine power reference. The evidence below records the earlier checks.
+
 **Decision** — The [unshifted timing tests](#unshifted-timing-tests) isolate
 startup and filter lag on the unloaded mechanism. The original seeded replay
 fails. A stationary lead-in and shorter converter filters allow a comparison

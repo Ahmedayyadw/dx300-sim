@@ -1,5 +1,20 @@
 # J1 execution record • 16 December 2026
 
+## Executive handover
+
+The reduced loaded model closes its mechanical ledger within the original
+1% criterion. MATLAB agrees when supplied the same clay loads. The original
+unshifted unloaded screen is reproducible. A prescribed sand reaction
+brings the arm comparison within tolerance. The complete hydraulic example
+exceeds available power and cannot support fuel or efficiency estimates.
+All observations are simulated. There are no new field measurements.
+
+Start with the [39-entry audit](j1_plan_v3_audit.md) and [current roadmap](../ROADMAP.md).
+This record updates that audit. Reproduction commands assume a separate
+checkout of the feature branch, a project environment and the repository
+root. Activate it with `source .venv/bin/activate`. Existing export names
+are reused, so retain the recovered checkout for reference.
+
 ## P0 — Resumed checkout
 
 At eac7c48 GitHub showed +564,771 / −93 vs master. The earlier +607,704
@@ -307,7 +322,7 @@ The first attempt c14b008 lost the export path after model callbacks.
 A fresh run b181a29 resolved it from the open project and saved the log.
 MATLAB R2026b Update 3 with Simulink, Simscape, Multibody and Fluids
 ran locally. The run used the project's unchanged variable-step ode23t
-configuration, maximum step 0.1 s, 10,429 logged times. No tolerance
+configuration, absolute and relative tolerances 1e−3, maximum step 0.1 s, 10,429 logged times. No tolerance
 sweep. Use the project settings for reproduction. After the project loop
 above run from the repository root with the virtual environment active.
 
