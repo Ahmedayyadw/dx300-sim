@@ -27,7 +27,7 @@ def font(size, bold):
     return ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
 
 
-def render():
+def render(save_preview=True):
     p, ref, _, _ = setup("24_flex8dof_cycle_fast", 275)
     r = np.genfromtxt("rl/j1_virtual.csv", delimiter=",", names=True, dtype=None, encoding="utf8")
     q = np.radians(np.column_stack([r[k + "_deg"] for k in ("swing", "boom", "arm", "bucket")]))
@@ -128,7 +128,7 @@ def render():
             15,
             GREY,
         )
-        if i == 191:
+        if save_preview and i == 191:
             img.save("rl/j1_cycle.png")
         yield img.quantize(colors=128)
 
