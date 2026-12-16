@@ -125,3 +125,41 @@ def test_recorded_adrc_does_not_replay_observer():
     state = base.z.copy()
     assert wrapper.commands == [cmd]
     np.testing.assert_array_equal(state, base.z)
+
+
+def test_matched_controller_ledger():
+    import csv
+
+    def rows(name):
+        with open(f"rl/j1_{name}.csv", newline="") as f:
+            return list(csv.DictReader(f))
+
+    cases = rows("l26")
+    baseline = rows("l25")
+    assert len(cases) == 18
+    for soil in ("sand", "clay", "gravel"):
+        cohort = [r for r in cases if r["soil"] == soil]
+        assert len({r["payload_kg"] for r in cohort}) == 1
+        for dt in ("5.0", "2.5"):
+            group = [r for r in cohort if r["output_ms"] == dt]
+            assert sorted(r["controller"] for r in group) == ["adrc", "lqr", "pd"]
+            pd = next(r for r in group if r["controller"] == "pd")
+            assert {k: pd[k] for k in baseline[0]} in baseline
+            for r in group:
+                assert r["setting_bar"] == "275"
+                assert float(r["error_pct"]) < 1
+                assert float(r["over_limit_s"]) == float(r["clipping_s"]) == 0
+
+
+def test_fluids_shaft_reconstruction():
+    import csv
+
+    with open("rl/j1_fluids.csv") as f:
+        cycle = next(csv.DictReader(f))
+    with open("rl/j1_pump.csv") as f:
+        pumps = list(csv.DictReader(f))
+    assert len(pumps) == 2
+    assert sum(float(p["shaft_kJ"]) for p in pumps) == pytest.approx(float(cycle["shaft_net_kJ"]))
+    for p in pumps:
+        assert 0 < float(p["exported_pQ_kJ"]) <= float(p["shaft_kJ"])
+        assert 0 <= float(p["above_setting_s"]) <= float(cycle["duration_s"])
