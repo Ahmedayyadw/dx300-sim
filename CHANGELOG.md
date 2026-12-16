@@ -1,6 +1,6 @@
 # Changelog
 
-[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 and loaded energy checks follow.
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 next.
 
 Newest first. Older history: `git log` and the lab tables in README.md.
 

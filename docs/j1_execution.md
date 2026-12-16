@@ -45,3 +45,30 @@ trapezoidal integration of indicators. Torque saturation precedes compliant
 storage and cannot clamp its transmitted load. Maximum cross-code peak
 difference is below 0.001 bar. This supports numerical consistency only.
 No baseline pressure change.
+
+## CHK-1 — Equation check partial
+
+Run `python -m tools.j1_wedge` (edf97c2). [54 cases](../rl/j1_chk1.csv)
+span three project soils, depths 0.05, 0.15, 0.30 m and six rakes.
+Resolving the blade and failure-plane resultants in two directions gives
+the same P as the scalar FEE within 1.5e−11 N. A first test used the wrong
+vertical blade sign (361.55 vs 21.92 kN with surcharge). Using the force
+on the wedge, positive upwards for rake + friction below 90°, fixed the
+independent check. The baseline code is unchanged. Wedge length is
+d(cot a + cot b), weight is half length × depth × width × specific weight.
+The 400-angle grid over 5–85° differs by at most 0.109 N from bounded
+continuous minimization on that domain. Positive reaction alone cannot
+establish physical validity. The adhesion coefficient factor reaches −2.604
+at low rake. Investigate before extrapolating to shallow cuts.
+
+[Abdolmohammadi et al., Eqs. 1–5](https://arxiv.org/html/2506.22579v1)
+support Nc and Na (3–4). Their weight and surcharge terms (2,5) use
+different geometry. They minimize Nγ. [Singh, Eq. 4 and discussion](https://publications.ri.cmu.edu/storage/publications/pub_files/pub1/singh_sanjiv_1995_2/singh_sanjiv_1995_2.pdf#page=3)
+also describes that criterion. [McKyes and Ali 1977](https://www.sciencedirect.com/science/article/pii/0022489877900015)
+discuss draft minimization for narrow blades. These are distinct contexts.
+Holding project geometry fixed, minimizing Nγ instead of total P increases
+clay force by up to 280.265 N (10°, 0.30 m). No independent change for
+cohesionless presets. This comparison isolates the objective only.
+McKyes 1985 book and [Blouin et al. 2001](https://doi.org/10.1061/(ASCE)0893-1321(2001)14:3(102))
+full equation numbers remain unverified. Zotero lookup failed and the
+publisher abstract cannot close CHK-1. Do not replace the soil law.

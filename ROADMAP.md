@@ -1,6 +1,6 @@
 # J1 Labs Plan v3 • 15 December 2026
 
-[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 and loaded energy checks follow.
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 next.
 
 The original workbook controls scope, dependencies and acceptance checks.
 The [audit of all 39 entries](docs/j1_plan_v3_audit.md) records the implementation,
