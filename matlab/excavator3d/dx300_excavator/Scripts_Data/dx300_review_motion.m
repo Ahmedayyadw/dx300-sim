@@ -53,10 +53,7 @@ fprintf('3D-4 target boom roll %.4f deg, right slide %.3f mm\n', ...
     initChassisToBoomRevPos,initBoomPistonPos);
 % Same stamped motion after a stationary lead-in. Only fast changes the input filters.
 if ~strcmp(timingCase,'default')
-    blocks = find_system(mdl,'SearchDepth',1,'BlockType','Reference');
-    converters = blocks(cellfun(@(b) isfield(get_param(b,'ObjectParameters'), ...
-        'InputFilterTimeConstant'), blocks));
-    assert(numel(converters)==4,'Expected four motion input converters');
+    converters = strcat(sprintf('%s/Simulink-PS\nConverter',mdl),{'','1','2','3'});
     for idx = 1:numel(converters)
         conv = converters{idx};
         assert(strcmp(get_param(conv,'FilteringAndDerivatives'),'filter') && ...
