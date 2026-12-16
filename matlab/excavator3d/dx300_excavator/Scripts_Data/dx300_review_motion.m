@@ -16,9 +16,12 @@ bucketLoadsActive = 0;
 % Optional offline diagnostic. Compare the full trajectory from t=1 s.
 % Two 50 ms filter stages have 100 ms group delay at low frequency.
 if ~exist('previewReplay','var'), previewReplay = false; end
-if previewReplay
+if ~exist('timingCase','var'), timingCase = 'default'; end
+assert(ismember(string(timingCase),["default","hold","fast"]), 'Unknown timing case');
+assert(~previewReplay || strcmp(timingCase,'default'), 'Timing cases forbid preview');
+if previewReplay || ~strcmp(timingCase,'default')
     settle = 1;
-    preview = 2*0.05;
+    preview = double(previewReplay)*2*0.05;
     C.t = C.t + settle - preview;
     C = [C(1,:); C; C(end,:)];
     C.t(1) = 0;
@@ -48,9 +51,29 @@ set_param(right{1},'PzPositionTargetSpecify','on','PzPositionTargetPriority','Hi
     'PzPositionTargetValue','initBoomPistonPos','PzPositionTargetValueUnits','mm');
 fprintf('3D-4 target boom roll %.4f deg, right slide %.3f mm\n', ...
     initChassisToBoomRevPos,initBoomPistonPos);
+% Same stamped motion after a stationary lead-in. Only fast changes the input filters.
+if ~strcmp(timingCase,'default')
+    blocks = find_system(mdl,'SearchDepth',1,'BlockType','Reference');
+    converters = blocks(cellfun(@(b) isfield(get_param(b,'ObjectParameters'), ...
+        'InputFilterTimeConstant'), blocks));
+    assert(numel(converters)==4,'Expected four motion input converters');
+    for idx = 1:numel(converters)
+        conv = converters{idx};
+        assert(strcmp(get_param(conv,'FilteringAndDerivatives'),'filter') && ...
+            strcmp(get_param(conv,'SimscapeFilterOrder'),'2') && ...
+            str2double(get_param(conv,'InputFilterTimeConstant'))==0.05, ...
+            'Unexpected baseline filter');
+        if strcmp(timingCase,'fast')
+            set_param(conv,'InputFilterTimeConstant','0.005');
+        end
+        fprintf('%s filter %s s\n',timingCase,get_param(conv,'InputFilterTimeConstant'));
+    end
+    assert(C.t(2)==1,'Timing case must start at 1 s');
+end
 simOut = sim(mdl,'StopTime',num2str(C.t(end)),'SimMechanicsOpenEditorOnUpdate','off');
 logName = '3d4_simscape_review_seeded';
 if previewReplay, logName = '3d4_simscape_review_preview'; end
+if ~strcmp(timingCase,'default'), logName = ['3d4_simscape_review_' timingCase]; end
 dx300_export_motion_log
 fprintf('Initial boom roll %.4f deg\n', T.boom_roll(1));
 assert(abs(mod(T.boom_roll(1)-initChassisToBoomRevPos+180,360)-180)<1, ...
