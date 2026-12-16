@@ -9,9 +9,22 @@ load_system(mdl);
 pumpPRV.reliefPr=330*0.980665;
 swingPRV.reliefPr=269.7;
 maxPumpDisp=140;
+tag='j1_displacement';
+if exist('j1RatedSpeed','var') && j1RatedSpeed
+    % SP002026 p.17 rated reference, ideal direct coupling sensitivity.
+    tag='j1_rated';
+    shaft=Simulink.ID.getHandle([mdl ':164']);
+    filt=Simulink.ID.getHandle([mdl ':3054']);
+    assert(strcmp(get_param(shaft,'constant_unit'),'rpm'));
+    set_param(shaft,'constant','1900');
+    set_param(filt,'Y0','1900','U0','1900');
+    clear j1RatedSpeed
+end
+root=fullfile(currentProject().RootFolder,'..','..','..');
+assert(~isfile(fullfile(root,'runs',[tag '.mat'])),'Use a fresh output checkout');
 simOut=sim(mdl,'StopTime',num2str(stopTime),'SimMechanicsOpenEditorOnUpdate','off');
 root=fullfile(currentProject().RootFolder,'..','..','..');
-save(fullfile(root,'runs','j1_displacement.mat'),'simOut','-v7.3');
+save(fullfile(root,'runs',[tag '.mat']),'simOut','-v7.3');
 h=simOut.simlog_Excavator_Complete.Excavator.Hydraulics;
 t=h.LeftPump.LeftPump.mechanical_power.series.time;
 assert(t(end)>=stopTime-1e-6);
@@ -29,12 +42,12 @@ end
 assert(all(isfinite([t pw dp d flow speed]),'all'));
 raw=array2table([t pw dp d flow speed],'VariableNames',{'t_s','shaft_kW','left_bar','right_bar',...
     'left_cc_rev','right_cc_rev','left_L_min','right_L_min','left_rpm','right_rpm'});
-writetable(raw,fullfile(root,'runs','j1_displacement.csv'));
+writetable(raw,fullfile(root,'runs',[tag '.csv']));
 rated=200*0.73549875;
 r=table(maxPumpDisp,max(abs(speed),[],'all'),max(abs(d),[],'all'),max(abs(flow),[],'all'),...
     max(dp,[],'all'),max(pw),trapz(t,pw),trapz(t,max(pw-rated,0)),trapz(t,double(pw>rated)),...
     'VariableNames',{'limit_cc_rev','rpm','peak_cc_rev','peak_L_min','peak_dp_bar',...
     'peak_kW','net_kJ','excess_kJ','above_reference_s'});
 disp(r)
-writetable(r,fullfile(root,'rl','j1_displacement.csv'));
+writetable(r,fullfile(root,'rl',[tag '.csv']));
 assert(r.peak_cc_rev<=maxPumpDisp+1e-6,'Displacement limit ineffective')
