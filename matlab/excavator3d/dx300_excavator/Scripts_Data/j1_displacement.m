@@ -13,6 +13,12 @@ tag='j1_displacement';
 if exist('j1RatedSpeed','var') && j1RatedSpeed
     % SP002026 p.17 rated reference, ideal direct coupling sensitivity.
     tag='j1_rated';
+    if exist('j1WorstCase','var') && j1WorstCase
+        % Static equal sharing at full pump regulation pressure, ideal bound only.
+        tag='j1_bound';
+        maxPumpDisp=min(maxPumpDisp,300000*200*0.73549875/(1900*(pumpPRV.reliefPr+pumpPRV.regRange)));
+        clear j1WorstCase
+    end
     shaft=Simulink.ID.getHandle([mdl ':164']);
     filt=Simulink.ID.getHandle([mdl ':3054']);
     assert(strcmp(get_param(shaft,'constant_unit'),'rpm'));
