@@ -9,6 +9,7 @@ from tools.j1_checks import CFG, start, write
 class ComputedBoom:
     def __init__(self, pd, ref, dt):
         self.base = pd
+        self.k_ref, self.kp, self.kd = pd.k_ref, pd.kp, pd.kd
         self.actuator_loop = pd.actuator_loop
         self.dt = dt
         self.ref = ref
