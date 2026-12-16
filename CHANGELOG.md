@@ -1,5 +1,7 @@
 # Changelog
 
+[17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Pump displacement alone still leaves 227 kW peak demand.
+
 [Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 
 [Matched L26](rl/j1_l26.csv) covers three soils and three controllers with a shared digging loop. The [Fluids run](rl/j1_pump.pdf) exceeded the engine reference at 544 kW peak. Keep that plant out of DX300 energy comparisons.
