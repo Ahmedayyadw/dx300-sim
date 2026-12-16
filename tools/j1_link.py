@@ -55,7 +55,7 @@ def estimate(states, t, link, p):
     return residual / scale
 
 
-def case(job, audit=None, estimator=estimate):
+def case(job, audit=None, estimator=estimate, factory=None):
     cfg, kind, move, mode, fine = job
     old = baseline(kind, True)[move]
     mass = float(old["payload_kg"])
@@ -68,7 +68,7 @@ def case(job, audit=None, estimator=estimate):
     plant = p
     if audit is not None:
         plant = audit.perturb(p)
-    ctrl = C.make_ctrl(p, cfg.ctrl)
+    ctrl = C.make_ctrl(p, cfg.ctrl) if factory is None else factory(p)
     q = np.array([0.0, start, np.radians(C.ARM_DEG), np.radians(C.BUCKET_DEG)])
     g = D.G(q, plant["P"])
     u = q + np.linalg.solve(F.kvec(q, p), g)
