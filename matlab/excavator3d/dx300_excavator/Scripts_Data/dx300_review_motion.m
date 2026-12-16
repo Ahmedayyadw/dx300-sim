@@ -1,0 +1,57 @@
+%% 3D-4 fixed-base, no soil, no payload, no swing. Fresh project session only.
+% Use the existing DX300 v3 model and solve for the near-design assembly.
+% See docs/moving_arm.md. Changes stay in memory. No SLX is saved.
+root = fullfile(currentProject().RootFolder, '..', '..', '..');
+C = readtable(fullfile(root, 'rl', '3d4_cycle_py_nopayload_noswing_dx300geom.csv'));
+assert(all(diff(C.t)>0) && all(C.swing_deg==0), 'Expected increasing time and zero swing');
+dx300_set_pins
+dx300_lock_base
+Excavator_Init_Params
+Excavator_System_params
+ExcvGlobal = Excavator_Pin_Locations_global('DX300 v3');
+ExcvLocal = Excavator_Pin_Locations_global2local(ExcvGlobal);
+Scenario = Excavator_Test_Scenario_Define;
+Excavator_Test_Scenario_Select('loadedBucketDigCycle')
+bucketLoadsActive = 0;
+% Optional offline diagnostic. Compare the full trajectory from t=1 s.
+% Two 50 ms filter stages have 100 ms group delay at low frequency.
+if ~exist('previewReplay','var'), previewReplay = false; end
+if previewReplay
+    settle = 1;
+    preview = 2*0.05;
+    C.t = C.t + settle - preview;
+    C = [C(1,:); C; C(end,:)];
+    C.t(1) = 0;
+    C.t(end) = C.t(end) + preview + 0.1;
+end
+activeTestPos = Simulink.SimulationData.Dataset;
+activeTestPos = addElement(activeTestPos, timeseries(C.swing_deg,C.t), 'swingAng');
+activeTestPos = addElement(activeTestPos, timeseries(C.boom_ext_mm,C.t), 'boomPos');
+activeTestPos = addElement(activeTestPos, timeseries(C.stick_ext_mm,C.t), 'stickPos');
+activeTestPos = addElement(activeTestPos, timeseries(C.bucket_ext_mm,C.t), 'bucketPos');
+
+% Initial Lab 24 angles relative to the assembly drawing. The passive right
+% slide must start on the same side of the cylinder base as the driven left.
+d = ExcvGlobal.Boom.ToStick - ExcvGlobal.Chassis.ToBoom;
+initChassisToBoomRevPos = -5 - atan2d(d(2),d(1));
+initBoomToStickRevPos = -60 - (-74.49);
+initStickToBucketRevPos = 0 - (-16.92);
+initBoomPistonPos = C.boom_ext_mm(1);
+initStickPistonPos = C.stick_ext_mm(1);
+initBucketPistonPos = C.bucket_ext_mm(1);
+mdl = 'Excavator_Motion';
+right = find_system(mdl,'LookUnderMasks','all','FollowLinks','on', ...
+    'MatchFilter',@Simulink.match.allVariants,'Name','RightBoomCylToRightBoomPiston');
+right = right(cellfun(@(b) isfield(get_param(b,'ObjectParameters'),'PzPositionTargetSpecify'), right));
+assert(isscalar(right),'Expected one right boom slide');
+set_param(right{1},'PzPositionTargetSpecify','on','PzPositionTargetPriority','High', ...
+    'PzPositionTargetValue','initBoomPistonPos','PzPositionTargetValueUnits','mm');
+fprintf('3D-4 target boom roll %.4f deg, right slide %.3f mm\n', ...
+    initChassisToBoomRevPos,initBoomPistonPos);
+simOut = sim(mdl,'StopTime',num2str(C.t(end)),'SimMechanicsOpenEditorOnUpdate','off');
+logName = '3d4_simscape_review_seeded';
+if previewReplay, logName = '3d4_simscape_review_preview'; end
+dx300_export_motion_log
+fprintf('Initial boom roll %.4f deg\n', T.boom_roll(1));
+assert(abs(mod(T.boom_roll(1)-initChassisToBoomRevPos+180,360)-180)<1, ...
+    'Wrong boom assembly. Reject force comparison.');

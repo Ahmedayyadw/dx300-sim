@@ -47,3 +47,26 @@ def test_discrete_lqr_against_control():
     gain, _, poles = control.dlqr(disc, np.diag([3.0, 1.0]), np.eye(1))
     np.testing.assert_allclose(ctrl.K, gain.ravel())
     assert max(abs(poles)) < 1
+
+
+def test_b1_paired_cases_and_both_pressure_directions():
+    import csv
+    from pathlib import Path
+
+    reference = None
+    relief = flex8dof.params()["relief"] / 1e5
+    for name, violations in [("pd", 42), ("lqr", 157), ("adrc", 42)]:
+        for suffix in ("", "_cap"):
+            with Path(f"rl/b1_{name}_new100_variants{suffix}.csv").open() as f:
+                rows = list(csv.DictReader(f))
+            keys = [(r["variant"], r["move"], r["start_deg"], r["target_deg"]) for r in rows]
+            assert len(set(keys)) == len(rows) == 400
+            if reference is None:
+                reference = sorted(keys)
+            assert sorted(keys) == reference
+            peaks = [
+                max(abs(float(r[k])) for k in ("p_boom_max_bar", "p_boom_min_bar")) for r in rows
+            ]
+            assert np.count_nonzero(np.array(peaks) > relief + 1e-6) == (
+                0 if suffix else violations
+            )
