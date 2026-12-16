@@ -96,3 +96,13 @@ def test_matrix_pairing_and_control_replay():
         if row["mode"] == "raw" and float(row["noise_sd"]) == 0 and float(row["lc_factor"]) == 1:
             assert abs(float(row["delta_historical_kJ"])) < 1e-6
             assert abs(float(row["delta_historical_cm"])) < 1e-6
+
+
+def test_bucket_tare_and_payload_are_indistinguishable():
+    from tools.j1_matrix import tare_plant
+
+    p = C.setup(500)
+    shifted = tare_plant(p, 500, 1.2)
+    equivalent = C.setup(500 + 0.2 * C.setup()["m"][2])
+    np.testing.assert_allclose(shifted["P"], equivalent["P"])
+    assert p["m"][2] != shifted["m"][2]

@@ -1,5 +1,6 @@
 """Paired B1 changing-load diagnostics with unchanged historical model equations."""
 
+import argparse
 import csv
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -8,6 +9,7 @@ import numpy as np
 from omegaconf import OmegaConf
 
 from dx300sim import flex8dof as F
+from dx300sim import flex8dof_ctrl as C
 from dx300sim import flex8dof_dyn as D
 from dx300sim import runlog
 from tools.j1_b1 import KINDS, baseline
@@ -21,18 +23,26 @@ def settled(error, band, dt):
     return first * dt if first < len(error) else np.nan
 
 
+def tare_plant(p, payload, factor):
+    return C.with_payload(p, payload, base_bucket=(p["m"][2] - payload) * factor)
+
+
 class Audit:
     def __init__(self, cfg, variant, noise, scale):
         self.initial, self.final = cfg.payloads[variant]
         self.rng = np.random.default_rng(cfg.seed)
         self.noise = noise
-        self.scale = scale
+        self.mass_mode = cfg.get("mass_mode", False)
+        self.scale = 1.0 if self.mass_mode else scale
+        self.tare_factor = scale if self.mass_mode else 1.0
         self.windows = []
 
     def perturb(self, p):
         # Keep controller at nominal geometry, perturb physical COM only.
         plant = dict(p, lc=p["lc"] * self.scale)
         plant["P"] = D.params_vector(plant)
+        if self.mass_mode:
+            return tare_plant(plant, self.initial, self.tare_factor)
         return plant
 
     def observe(self, t, x, mass, estimate, request, raw, link, applied, plant, nominal):
@@ -44,7 +54,18 @@ class Audit:
     def summarize(self, cfg, row, variant, folder):
         t, x, mass, est, cmd, raw, link, applied, a, b, factor = map(np.asarray, zip(*self.windows))
         path = folder / "_".join(
-            map(str, [row["controller"], row["move"], variant, row["mode"], self.noise, self.scale])
+            map(
+                str,
+                [
+                    row["controller"],
+                    row["move"],
+                    variant,
+                    row["mode"],
+                    self.noise,
+                    self.scale,
+                    self.tare_factor,
+                ],
+            )
         )
         np.savez_compressed(
             str(path) + ".npz",
@@ -93,6 +114,8 @@ class Audit:
             max_bar=bar.max(),
             peak_speed_rad_s=abs(x[:, :, 5]).max(),
         )
+        if self.mass_mode:
+            row["tare_factor"] = self.tare_factor
         return row
 
 
@@ -119,7 +142,11 @@ if __name__ == "__main__":
     cfg.plant.relief_cap = True
     cfg.variants = list(cfg.payloads)
     cfg.ctrl.type = "paired"
-    cfg.out_csv = "rl/j1_matrix.csv"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tare", action="store_true")
+    cfg.mass_mode = parser.parse_args().tare
+    name = "tare" if cfg.mass_mode else "matrix"
+    cfg.out_csv = f"rl/j1_{name}.csv"
     base = baseline("pd", True)
 
     def travel(k):
@@ -127,7 +154,7 @@ if __name__ == "__main__":
 
     cfg.moves = [max(base, key=travel), min(base, key=travel)]
     runlog.set_global_seed(cfg.seed)
-    run = runlog.start_run("j1_matrix", cfg, cfg.seed)
+    run = runlog.start_run("j1_" + name, cfg, cfg.seed)
     folder = Path("runs") / run.run_id
     folder.mkdir(exist_ok=True)
     conditions = (
@@ -135,6 +162,8 @@ if __name__ == "__main__":
         + [("baseline", cfg.noise_sd, 1.0)]
         + [("baseline", 0.0, s) for s in cfg.lc_factors]
     )
+    if cfg.mass_mode:
+        conditions = [("baseline", 0.0, s) for s in cfg.lc_factors]
     jobs = [
         (cfg, k, m, v, *c, folder)
         for c in conditions
@@ -144,5 +173,5 @@ if __name__ == "__main__":
     ]
     with ProcessPoolExecutor(max_workers=cfg.workers) as pool:
         rows = list(pool.map(trial, jobs))
-    write("matrix", rows)
+    write(name, rows)
     run.finish({"cases": len(rows)})

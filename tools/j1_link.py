@@ -90,7 +90,7 @@ def case(job, audit=None, estimator=estimate):
     work = clip = 0.0
     for i in range(round(cfg.move.T / dt)):
         t0 = i * dt
-        if audit is not None and np.isclose(t0, cfg.switch_s):
+        if audit is not None and audit.final != mass and np.isclose(t0, cfg.switch_s):
             mass = audit.final
             plant = C.with_payload(plant, mass)
         request = ctrl(x, target, p)
