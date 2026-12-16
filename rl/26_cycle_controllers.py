@@ -41,7 +41,8 @@ def make(p, name, cfg):
 def run(soil_key, name):
     t0 = time.time()
     cfg = OmegaConf.load(os.path.join(ROOT, "configs/24_flex8dof_cycle_fast.yaml"))
-    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
+    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses,
+                bucket_L=cfg.plant.get('bucket_L', 1.60))
     ref = Y.Reference(OmegaConf.to_container(cfg.waypoints), cfg.reference.vmax, cfg.reference.amax, cfg.reference.dwell)
     soil = None if soil_key == "none" else B.SoilContact(soil_key)
     h = Y.run_cycle(p, ref, make(p, name, cfg), dt=cfg.sim.dt, fine=cfg.sim.fine, pin_every=10, soil=soil,

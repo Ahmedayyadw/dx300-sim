@@ -101,7 +101,8 @@ def main(cfg: DictConfig):
     set_global_seed(cfg.seed)
     run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
     t0 = time.time()
-    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
+    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses,
+                bucket_L=cfg.plant.get('bucket_L', 1.60))
     wps = OmegaConf.to_container(cfg.waypoints, resolve=True)
     ref = Y.Reference(wps, cfg.reference.vmax, cfg.reference.amax, dwell=cfg.reference.dwell)
     ctrl = Y.CyclePD(p, kp=cfg.controller.kp, kd=cfg.controller.kd)

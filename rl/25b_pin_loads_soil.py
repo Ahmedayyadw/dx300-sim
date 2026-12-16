@@ -27,7 +27,8 @@ OUT = os.path.join(HERE, "25b_pin_loads_soil.csv")
 
 def run(soil_key):
     cfg = OmegaConf.load(os.path.join(ROOT, "configs/24_flex8dof_cycle_fast.yaml"))
-    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
+    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses,
+                bucket_L=cfg.plant.get('bucket_L', 1.60))
     ref = Y.Reference(OmegaConf.to_container(cfg.waypoints), cfg.reference.vmax, cfg.reference.amax, cfg.reference.dwell)
     ctrl = Y.CyclePD(p, kp=cfg.controller.kp, kd=cfg.controller.kd)
     soil = None if soil_key == "none" else B.SoilContact(soil_key)

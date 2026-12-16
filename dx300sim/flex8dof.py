@@ -14,7 +14,7 @@ from dx300sim import flex8dof_dyn as fd
 _TABS = {}   # arm/bucket cylinder tables, built once per process (pins are constants)
 
 
-def params(relief=True, foot=(0.120, 1.85)):
+def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
     """Parameter dict, values and sources as matlab/flex8dof/dx300_params.m.
     foot = boom foot pin (r0, z0) [m]; (0.60, 2.00) reproduces the runs before 15 Dec 2026."""
     # boom foot pin r0 (from the swing axis), z0 (above ground): Shahna et al. 2026, Preprints.org 202610.1019,
@@ -24,7 +24,9 @@ def params(relief=True, foot=(0.120, 1.85)):
     # arm / bucket joint limits [deg] (relative angles), same preprint (theta_a, theta_k); used by the
     # working-range check (rl/23_working_range.py), not by the dynamics
     p['q3_lim_deg'] = (-160.0, -30.0); p['q4_lim_deg'] = (-145.0, 47.0)
-    p['L'] = np.array([6.245, 3.10, 1.60]); p['lc'] = np.array([2.90, 1.30, 0.70])
+    # bucket link (pivot -> cutting edge): 1.60 m placeholder (PH), used by Labs 15-20, B1 and P1;
+    # 1.802 m IDENTIFIED from the ISO 6015 BOF in the Simscape model (3D-1, 16 Dec 2026), used by the J1 labs
+    p['L'] = np.array([6.245, 3.10, bucket_L]); p['lc'] = np.array([2.90, 1.30, 0.70])
     p['m'] = np.array([2330., 1050., 1120.]); p['Ic'] = p['m']*p['L']**2/12
     p['cyl'] = np.array([[0.140*2**.5, 0.095*2**.5, 1.440, 0.80],
                          [0.150, 0.105, 1.755, 0.70],

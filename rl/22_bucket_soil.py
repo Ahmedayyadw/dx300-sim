@@ -27,7 +27,7 @@ COL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#8a6dd8', '#1f1f1f']
 def main():
     c = OmegaConf.load(os.path.join(ROOT, "configs/21_flex8dof_cycle.yaml"))
     ref = Y.Reference(OmegaConf.to_container(c.waypoints), c.reference.vmax, c.reference.amax, c.reference.dwell)
-    p = F.params()
+    p = F.params(bucket_L=c.plant.get('bucket_L', 1.60))
     res = {s: B.dig_forces(ref, p, s) for s in ("sand", "clay", "gravel")}
     rows = []
     for s, o in res.items():

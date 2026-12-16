@@ -6,6 +6,7 @@ seed: 0                         # deterministic simulation; kept for the run log
 plant:
   boom_losses: true             # boom cylinder friction + boom pump-flow limit
   relief: true
+  bucket_L: 1.802               # m, bucket pivot -> cutting edge, IDENTIFIED from ISO BOF (3D-1); Labs 15-20/B1/P1 use 1.60 (PH)
 payload_full_kg: 2286.0         # 1.27 m3 (official) x 1800 kg/m3 (ESTIMATED)
 # waypoints [deg]: swing, boom, arm, bucket; payload [kg] carried on the way TO the waypoint
 waypoints:

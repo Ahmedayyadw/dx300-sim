@@ -24,7 +24,8 @@ from dx300sim import flex8dof_cycle as Y  # noqa: E402
 def main(soil_key, kp=None, kd=None, dig_mode="pd"):
     t0 = time.time()
     cfg = OmegaConf.load(os.path.join(ROOT, "configs/24_flex8dof_cycle_fast.yaml"))
-    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
+    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses,
+                bucket_L=cfg.plant.get('bucket_L', 1.60))
     ref = Y.Reference(OmegaConf.to_container(cfg.waypoints), cfg.reference.vmax, cfg.reference.amax, cfg.reference.dwell)
     kp = cfg.controller.kp if kp is None else kp; kd = cfg.controller.kd if kd is None else kd
     ctrl = Y.CyclePD(p, kp=kp, kd=kd)

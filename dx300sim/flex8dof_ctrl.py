@@ -22,8 +22,8 @@ def scenarios(seed, n):
     return [(rng.uniform(-0.4, 0.9), rng.uniform(-0.3, 0.9)) for _ in range(n)]
 
 
-def setup(payload_kg=0.0, relief=True, boom_losses=False, arm_bucket_pins=True):
-    p = F.params(relief=relief); p['boom_losses'] = boom_losses; p['arm_bucket_pins'] = arm_bucket_pins
+def setup(payload_kg=0.0, relief=True, boom_losses=False, arm_bucket_pins=True, bucket_L=1.60):
+    p = F.params(relief=relief, bucket_L=bucket_L); p['boom_losses'] = boom_losses; p['arm_bucket_pins'] = arm_bucket_pins
     p['m'] = p['m'].copy(); p['m'][2] += payload_kg
     p['Ic'] = p['m']*p['L']**2/12
     p['P'] = fd.params_vector(p)
