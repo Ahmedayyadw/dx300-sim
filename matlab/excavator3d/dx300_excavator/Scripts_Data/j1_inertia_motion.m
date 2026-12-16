@@ -1,6 +1,8 @@
 % Reuse the sand setup but apply the full prescribed payload reaction.
+if ~exist('payloadCase','var'), payloadCase='inertia'; end
+assert(ismember(string(payloadCase),["gravity","translation","inertia"]));
 baseScript=string(fileread(which('j1_sand_motion')));
-baseScript=replace(extractBefore(baseScript,"simOut=sim("),"j1_sand.csv","j1_inertia.csv");
+baseScript=replace(extractBefore(baseScript,"simOut=sim("),"j1_sand.csv","j1_"+string(payloadCase)+".csv");
 eval(char(baseScript));
 soilFx=timeseries([0;W.Fx],[0;W.t]);
 soilTy=timeseries([0;W.Ty],[0;W.t]);
@@ -21,5 +23,6 @@ for pair = {"ForceX","TorqueY","TorqueZ"}
     add_line(sys,ph.RConn(1),openPort(1));
 end
 simOut=sim(mdl,'StopTime',num2str(C.t(end)),'SimMechanicsOpenEditorOnUpdate','off');
-logName='j1_inertia_motion';
+logName=['j1_' payloadCase '_motion'];
+clear payloadCase
 dx300_export_motion_log

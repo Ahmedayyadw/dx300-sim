@@ -6,7 +6,9 @@ from tools.j1_checks import setup
 from tools.j1_sand import wrench
 
 
-def loads():
+def loads(mode="inertia"):
+    if mode not in {"gravity", "translation", "inertia"}:
+        raise ValueError(mode)
     z = np.load("rl/25_cycle_sand_stiffdig.npz")
     p, _, _, sim = setup("24_flex8dof_cycle_fast", 275)
     t = z["t"]
@@ -29,13 +31,24 @@ def loads():
     def acc(y):
         return np.gradient(np.gradient(y, t, axis=0), t, axis=0)
 
+    if mode == "gravity":
+        mass[:] = 0
     force = direction * held[:, 1, None] - mass[:, None] * acc(com) / 1000
     force[:, 2] += held[:, 2]
+    if mode == "translation":
+        mass[:] = 0
     moment = axis * held[:, 3, None] - mass[:, None] * length**2 / 12000 * np.cross(n, acc(n))
     return np.column_stack((t + 1, force, moment))
 
 
 if __name__ == "__main__":
-    np.savetxt(
-        "runs/j1_inertia.csv", loads(), delimiter=",", header="t,Fx,Fy,Fz,Tx,Ty,Tz", comments=""
-    )
+    import sys
+
+    for case in sys.argv[1:] or ["inertia"]:
+        np.savetxt(
+            f"runs/j1_{case}.csv",
+            loads(case),
+            delimiter=",",
+            header="t,Fx,Fy,Fz,Tx,Ty,Tz",
+            comments="",
+        )

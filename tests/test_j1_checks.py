@@ -163,3 +163,19 @@ def test_fluids_shaft_reconstruction():
     for p in pumps:
         assert 0 < float(p["exported_pQ_kJ"]) <= float(p["shaft_kJ"])
         assert 0 <= float(p["above_setting_s"]) <= float(cycle["duration_s"])
+
+
+def test_payload_terms_are_separable():
+    import numpy as np
+
+    from tools.j1_inertia import loads
+
+    static = loads("gravity")
+    translation = loads("translation")
+    full = loads()
+    np.testing.assert_array_equal(static[:, 4:], translation[:, 4:])
+    np.testing.assert_array_equal(full[:, :4], translation[:, :4])
+    assert np.max(abs(full[:, 4:] - translation[:, 4:])) > 0
+    assert np.max(abs(translation[:, 1:4] - static[:, 1:4])) > 0
+    with pytest.raises(ValueError):
+        loads("unknown")
