@@ -31,3 +31,11 @@ def test_display_distances():
             assert np.linalg.norm(c[a] - c[b]) == pytest.approx(fn(q[j + 1], p)[0], abs=1e-10)
         for j, (a, b) in enumerate([("A", "B3"), ("B3", "C4"), ("C4", "tip")]):
             assert np.linalg.norm(c[a] - c[b]) == pytest.approx(p["L"][j], abs=1e-10)
+
+
+def test_filter_effect_over_dump():
+    from tools.j1_dump import lag
+
+    t = np.arange(0, 2, 0.01)
+    mask = t > 1
+    assert lag(t, t, t - 0.01, 0.005, mask) < 1e-10
