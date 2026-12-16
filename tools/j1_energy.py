@@ -62,6 +62,10 @@ def cycle(case, controller=None):
         ctrl = Y.CycleADRC(p)
     elif controller == "lqr":
         ctrl = Y.CycleLQR(p)
+    elif controller == "ct":
+        from tools.j1_ct import ComputedBoom
+
+        ctrl = ComputedBoom(ctrl, ref, sim.dt)
     elif controller not in (None, "pd"):
         raise ValueError(controller)
     recorder = Recorded(ctrl)

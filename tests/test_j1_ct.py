@@ -1,0 +1,19 @@
+import numpy as np
+import pytest
+
+from dx300sim import flex8dof_dyn as D
+from tools.j1_checks import setup
+from tools.j1_ct import ComputedBoom
+
+
+def test_moving_reference_inverse_dynamics():
+    p, ref, pd, sim = setup("24_flex8dof_cycle_fast", 275)
+    ctrl = ComputedBoom(pd, ref, sim.dt)
+    t = ctrl.times[0]
+    q, v = ref(t)
+    x = np.r_[q, v, q, v]
+    torque = ctrl.boom(x, q, v, p)
+    a = (ref(t + sim.dt)[1] - v) / sim.dt
+    assert torque == pytest.approx((D.M(q, p["P"]) @ a + D.h(q, v, p["P"]) + D.G(q, p["P"]))[1])
+    with pytest.raises(ValueError):
+        ctrl.boom(x, q + 1, v, p)
