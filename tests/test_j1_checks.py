@@ -108,3 +108,20 @@ def test_dropout_is_isolated_and_flagged():
     altered["t_s"][3] = altered["t_s"][2]
     with pytest.raises(ValueError):
         quality(altered, 0.05)
+
+
+def test_recorded_adrc_does_not_replay_observer():
+    import numpy as np
+
+    from dx300sim.flex8dof_cycle import CycleADRC
+    from tools.j1_checks import setup
+    from tools.j1_energy import Recorded
+
+    p, ref, *_ = setup("24_flex8dof_cycle_fast", 275)
+    base = CycleADRC(p)
+    wrapper = Recorded(base)
+    x = np.r_[p["q0"], np.zeros(12)]
+    cmd = wrapper.boom(x, *ref(0), p)
+    state = base.z.copy()
+    assert wrapper.commands == [cmd]
+    np.testing.assert_array_equal(state, base.z)

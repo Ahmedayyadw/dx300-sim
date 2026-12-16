@@ -36,7 +36,20 @@ def alternative(contact):
         contact.P[i] = contact.width * d * (s.rho * S.G * d * ng + s.c * nc + s.ca * na)
 
 
-def cycle(case):
+class Recorded:
+    """Record only actual sampled calls. During stiff digging there are none."""
+
+    def __init__(self, ctrl):
+        self.ctrl = ctrl
+        self.commands = []
+        self.actuator_loop = ctrl.actuator_loop
+
+    def boom(self, *args):
+        self.commands.append(self.ctrl.boom(*args))
+        return self.commands[-1]
+
+
+def cycle(case, controller=None):
     key, variant, setting = case
     p, ref, ctrl, sim = setup("24_flex8dof_cycle_fast", setting)
     contact = B.SoilContact(key) if key != "none" else None
@@ -45,11 +58,19 @@ def cycle(case):
     fine = min(CFG.fine_s)
     m = round(sim.dt / fine)
     assert np.isclose(m * fine, sim.dt)
-    h = Y.run_cycle(p, ref, ctrl, sim.dt, fine, 4, contact, ("dig",))
+    if controller == "adrc":
+        ctrl = Y.CycleADRC(p)
+    elif controller == "lqr":
+        ctrl = Y.CycleLQR(p)
+    elif controller not in (None, "pd"):
+        raise ValueError(controller)
+    recorder = Recorded(ctrl)
+    h = Y.run_cycle(p, ref, recorder, sim.dt, fine, 4, contact, ("dig",))
     t = h["t"]
     X = np.column_stack([h[k] for k in ("q", "qd", "th", "thd")])
     K = np.array([np.diag(F.kvec(q, p)) for q in h["q"]])
     delta = h["th"] - h["q"]
+    held = iter(recorder.commands)
     steps = []
     telemetry = []
     log = contact.log if contact else []
@@ -61,7 +82,7 @@ def cycle(case):
         pp = C.with_payload(p, payload)
         qr, vr = ref(t0)
         dig = ref.segment_at(t0 + 1e-9)["name"] == "dig"
-        boom = ctrl.boom(X[i], qr, vr, pp)
+        boom = Y.CyclePD.boom(ctrl, X[i], qr, vr, pp) if dig else next(held)
         ext = np.zeros(4)
         load = log[k] if k < len(log) else {}
         if load:
@@ -110,11 +131,12 @@ def cycle(case):
                     float(np.any(applied != tau)),
                 ]
             )
+    assert next(held, None) is None
     data = np.array(telemetry).reshape(len(steps), m + 1, -1)
     change = storage(X[-1], C.with_payload(p, h["payload"][-1])) - storage(X[0], p)
     soil = sum(a["soil_J"] for a in steps)
     mass = sum(a["mass_J"] for a in steps)
-    if key == "clay" and variant == "total" and setting == CFG.swing_bar[0]:
+    if controller is None and key == "clay" and variant == "total" and setting == CFG.swing_bar[0]:
         write("clay_inputs", steps)
         # Full resolution for local visualization / MATLAB comparison only.
         np.savez(
@@ -172,6 +194,14 @@ def cycle(case):
                 passed=bool(abs(residual) <= 0.01 * positive),
             )
         )
+    if controller:
+        for row in rows:
+            row.update(
+                controller=controller,
+                peak_boom_deg=np.degrees(np.abs(h["q"][:, 1] - h["q_ref"][:, 1])).max(),
+                peak_B3_kN=np.nanmax(h["pins_kN"]["B3"]),
+                peak_A_kN=np.nanmax(h["pins_kN"]["A"]),
+            )
     return rows
 
 
