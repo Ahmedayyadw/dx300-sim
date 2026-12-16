@@ -17,7 +17,7 @@ bucketLoadsActive = 0;
 % Two 50 ms filter stages have 100 ms group delay at low frequency.
 if ~exist('previewReplay','var'), previewReplay = false; end
 if ~exist('timingCase','var'), timingCase = 'default'; end
-assert(ismember(string(timingCase),["default","hold","fast","refined"]), 'Unknown timing case');
+assert(ismember(string(timingCase),["default","hold","fast","refined","halfstep"]), 'Unknown timing case');
 assert(~previewReplay || strcmp(timingCase,'default'), 'Timing cases forbid preview');
 if previewReplay || ~strcmp(timingCase,'default')
     settle = 1;
@@ -51,7 +51,7 @@ set_param(right{1},'PzPositionTargetSpecify','on','PzPositionTargetPriority','Hi
     'PzPositionTargetValue','initBoomPistonPos','PzPositionTargetValueUnits','mm');
 fprintf('3D-4 target boom roll %.4f deg, right slide %.3f mm\n', ...
     initChassisToBoomRevPos,initBoomPistonPos);
-% Same stamped motion after a stationary lead-in. Fast and refined change only the input filter time constants.
+% Same stamped motion after a stationary lead-in. Fast and step checks use the shorter filter.
 if ~strcmp(timingCase,'default')
     converters = strcat(sprintf('%s/Simulink-PS\nConverter',mdl),{'','1','2','3'});
     for idx = 1:numel(converters)
@@ -60,7 +60,7 @@ if ~strcmp(timingCase,'default')
             strcmp(get_param(conv,'SimscapeFilterOrder'),'2') && ...
             str2double(get_param(conv,'InputFilterTimeConstant'))==0.05, ...
             'Unexpected baseline filter');
-        if ismember(string(timingCase),["fast","refined"])
+        if ismember(string(timingCase),["fast","refined","halfstep"])
             set_param(conv,'InputFilterTimeConstant','0.005');
         end
         fprintf('%s filter %s s\n',timingCase,get_param(conv,'InputFilterTimeConstant'));
@@ -68,9 +68,10 @@ if ~strcmp(timingCase,'default')
     assert(C.t(2)==1,'Timing case must start at 1 s');
 end
 % Probe resolution of the 5 ms stages without changing commands or output times.
-if strcmp(timingCase,'refined')
+if ismember(string(timingCase),["refined","halfstep"])
     assert(strcmp(get_param(mdl,'SolverType'),'Variable-step'),'Expected variable-step solver');
-    set_param(mdl,'MaxStep','0.001');
+    step = 0.001 / (1 + strcmp(timingCase,'halfstep'));
+    set_param(mdl,'MaxStep',num2str(step));
     fprintf('Refined maximum solver step %s s\n',get_param(mdl,'MaxStep'));
 end
 simOut = sim(mdl,'StopTime',num2str(C.t(end)),'SimMechanicsOpenEditorOnUpdate','off');
