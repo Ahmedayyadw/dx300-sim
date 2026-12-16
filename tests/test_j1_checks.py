@@ -179,3 +179,9 @@ def test_payload_terms_are_separable():
     assert np.max(abs(translation[:, 1:4] - static[:, 1:4])) > 0
     with pytest.raises(ValueError):
         loads("unknown")
+
+
+def test_b1_common_stress_selection():
+    from tools.j1_b1 import stress_moves
+
+    assert stress_moves() == [60, 70]
