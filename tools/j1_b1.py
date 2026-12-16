@@ -1,6 +1,7 @@
 """Audit the historical B1 controller signals on paired stress cases."""
 
 import csv
+import os
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -98,14 +99,16 @@ if __name__ == "__main__":
     cfg.scenarios = OmegaConf.load("configs/j1_checks.yaml").b1
     cfg.plant.relief_cap = True
     cfg.variants = ["baseline"]
-    cfg.out_csv = "rl/j1_b1.csv"
+    cfg.openblas_num_threads = os.getenv("OPENBLAS_NUM_THREADS")
+    output = {None: "b1_default", "1": "b1"}[cfg.openblas_num_threads]
+    cfg.out_csv = f"rl/j1_{output}.csv"
     cfg.ctrl.type = "paired"
     cfg.moves = stress_moves()
     runlog.set_global_seed(cfg.seed)
-    run = runlog.start_run("j1_b1", cfg, cfg.seed)
+    run = runlog.start_run("j1_" + output, cfg, cfg.seed)
     with ProcessPoolExecutor(max_workers=cfg.workers) as pool:
         rows = list(pool.map(replay, [(k, m, cfg) for k in KINDS for m in cfg.moves]))
-    write("b1", rows)
+    write(output, rows)
     run.finish(
         {
             "cases": len(rows),
