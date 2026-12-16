@@ -11,7 +11,7 @@ if exist('reactivePr','var'), forceTestMaxReactiveCylPr = reactivePr; end   % di
 fprintf('Active cyl limit %g bar, holding cyl limit %g bar\n', forceTestMaxActiveCylPr, forceTestMaxReactiveCylPr);
 fprintf('Masses [kg]: boom %.0f, arm %.0f, bucket %.0f\n', LoadChart_BoomMass, LoadChart_StickMass, LoadChart_BucketMass);
 Scenario = Excavator_Test_Scenario_Define;
-if ~exist('pinSheet','var'), pinSheet = 'Design A'; end
+if ~exist('pinSheet','var'), pinSheet = 'DX300 v3'; end
 fprintf('Pin sheet: %s\n', pinSheet);
 MPdata = readtable('Excavator_Pin_Locations_global.xlsx','Sheet',pinSheet,'Range','B2:F15','VariableNamingRule','preserve');
 ExcvGlobal = Excavator_Pin_Locations_table2struct(MPdata);

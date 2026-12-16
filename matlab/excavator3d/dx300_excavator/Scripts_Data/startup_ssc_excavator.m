@@ -16,7 +16,7 @@ clear loadedBucketDigCycleHold
 
 
 Excavator_System_params
-ExcvGlobal = Excavator_Pin_Locations_global('Design A');
+ExcvGlobal = Excavator_Pin_Locations_global('DX300 v3');   % DX300: arm 3.10 m, bucket radius 1.802 m (3D-1); MathWorks: 'Design A'
 ExcvLocal  = Excavator_Pin_Locations_global2local(ExcvGlobal);
 
 load ScenarioMotion

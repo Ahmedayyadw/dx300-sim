@@ -1,0 +1,45 @@
+"""3D-4: convert a Python 8-DOF cycle (rl/25_cycle_<tag>.npz) into Simscape Excavator_Motion inputs.
+
+Cylinder extension = pin-to-pin length - closed length of the MathWorks cylinder model. The closed lengths
+were identified from a logged Excavator_Motion run on the DX300 v3 pins (rl/3d4_motion_log_mathworks_cycle.csv):
+boom 1.9251 m (8 mm RMS), arm 3.1596 m and bucket 2.0410 m (0.03 deg RMS). Pins: sheet 'DX300 v3'.
+Usage: python3 tools/export_cycle_to_simscape.py none   -> rl/3d4_cycle_none.csv
+"""
+import csv, math, os, sys
+import numpy as np
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
+from dx300sim import flex8dof as F
+
+CLOSED = dict(boom=1.9251, stick=3.1596, bucket=2.0410)          # m, identified (see docstring)
+STROKE_MODEL = dict(boom=1.450, stick=1.500, bucket=1.000)        # m, strokes set in Excavator_Init_Params.m
+V3 = dict(B2=(1.8050, 4.1269), B3=(5.7103, 3.2293), C1=(5.6642, 4.2641), C2=(6.4528, 3.6418),
+          C3=(7.3197, 1.4978), C4=(7.6780, 0.8338), E1=(8.1048, 1.9439), D1=(8.2290, 1.2392))
+
+
+def main(tag):
+    z = np.load(os.path.join(ROOT, "rl", f"25_cycle_{tag}.npz"))
+    p = F.params(bucket_L=1.802); p['pins_ab'] = dict(p['pins_ab'], **V3)
+    t, q = z['t'], z['q']
+    ext = dict(boom=np.array([F.boom_cyl(a, p)[0] for a in q[:, 1]]) - CLOSED['boom'],
+               stick=np.array([F.arm_cyl(a, p)[0] for a in q[:, 2]]) - CLOSED['stick'],
+               bucket=np.array([F.bucket_cyl(a, p)[0] for a in q[:, 3]]) - CLOSED['bucket'])
+    for k, v in ext.items():
+        over = v.max() - STROKE_MODEL[k]
+        if 0 < over < 0.010:   # within the 8 mm boom calibration error: clip 1 mm inside the end stop
+            print(f"{k}: {over*1e3:.1f} mm past the model stroke (inside calibration error), clipped")
+            ext[k] = v = np.minimum(v, STROKE_MODEL[k] - 0.001)
+        flag = "OK" if (v.min() >= 0 and v.max() <= STROKE_MODEL[k]) else "OUTSIDE model stroke"
+        print(f"{k:6s} extension {v.min()*1e3:7.1f} .. {v.max()*1e3:7.1f} mm (stroke {STROKE_MODEL[k]*1e3:.0f}) {flag}")
+    out = os.path.join(ROOT, "rl", f"3d4_cycle_{tag}.csv")
+    with open(out, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["t", "swing_deg", "boom_ext_mm", "stick_ext_mm", "bucket_ext_mm",
+                    "py_p_boom_bar", "py_p_arm_bar", "py_p_bucket_bar", "py_p_swing_bar"])
+        for i in range(len(t)):
+            w.writerow([f"{t[i]:.4f}", f"{math.degrees(q[i, 0]):.4f}", *(f"{ext[k][i]*1e3:.3f}" for k in ("boom", "stick", "bucket")),
+                        *(f"{v:.2f}" for v in z['pressure_bar'][i])])
+    print("wrote", out)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "none")
