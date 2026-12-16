@@ -1,5 +1,4 @@
 % Controlled feasibility test on the existing complete model's own scenario.
-root=fullfile(currentProject().RootFolder,'..','..','..');
 mdl='Excavator_Complete';
 Excavator_Init_Params
 Excavator_System_params
@@ -11,6 +10,8 @@ swingPRV.reliefPr=269.7;
 fprintf('Configured pump %g swing %g function %g bar, duration %g s\n',...
     pumpPRV.reliefPr,swingPRV.reliefPr,fcnPRV.reliefPr,stopTime);
 simOut=sim(mdl,'StopTime',num2str(stopTime),'SimMechanicsOpenEditorOnUpdate','off');
+root=fullfile(currentProject().RootFolder,'..','..','..');
+save(fullfile(root,'runs','j1_fluids_backup.mat'),'simOut','-v7.3');
 press=simOut.logsout_Excavator_Complete.get('PressureSensors').Values;
 names={'BoomHEPr','BoomREPr','StickHEPr','StickREPr','BucketHEPr','BucketREPr','SwingASidePr','SwingBSidePr'};
 result=table(pumpPRV.reliefPr,swingPRV.reliefPr,fcnPRV.reliefPr,stopTime,...
