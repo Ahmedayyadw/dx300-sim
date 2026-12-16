@@ -5,7 +5,7 @@ import csv
 import matplotlib.pyplot as plt
 import numpy as np
 from omegaconf import OmegaConf
-from scipy.optimize import brentq
+from scipy.optimize import brentq, minimize
 
 from dx300sim import flex8dof as F
 from dx300sim import runlog
@@ -44,11 +44,34 @@ def extreme(v, bounds, angle):
     return max(ends, interior.max(initial=0))
 
 
-def ranges(p, n, closed):
-    bounds = [
+def minimum(p, bounds, n):
+    poses, r = ground(p, bounds, n)
+
+    def tip(q):
+        return F.tip(np.r_[0, q], p)
+
+    result = minimize(
+        lambda q: tip(q)[0],
+        poses[r.argmin()],
+        method="SLSQP",
+        bounds=[bounds, np.deg2rad(p["q3_lim_deg"]), np.deg2rad(p["q4_lim_deg"])],
+        constraints={"type": "eq", "fun": lambda q: tip(q)[1]},
+        options={"ftol": 1e-11},
+    )
+    if not result.success or abs(tip(result.x)[1]) > 1e-8 or result.fun > r.min() + 1e-8:
+        raise RuntimeError(result.message)
+    return result.x, result.fun
+
+
+def limits(p, closed):
+    return [
         brentq(lambda q: F.boom_cyl(q, p)[0] - length, -np.pi / 2, np.pi / 2)
         for length in (closed, closed + p["cyl"][0, 2])
     ]
+
+
+def ranges(p, n, closed):
+    bounds = limits(p, closed)
     _, _, pin, tip = vectors(p, n)
     _, r = ground(p, bounds, n)
     return dict(
