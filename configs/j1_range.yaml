@@ -1,0 +1,5 @@
+seed: 0
+# L23 grid, then fourfold and eightfold refinement in the two relative angles.
+counts: [81,321,641]
+# L23 sheet and B1 dynamics assumptions
+closed_m: [2.000,2.010]
