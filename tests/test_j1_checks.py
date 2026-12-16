@@ -44,3 +44,28 @@ def test_sand_wrench():
     assert load[100, 2] == pytest.approx(-1625.31566548 * 9.81 / 1000)
     assert load[100, 1] == load[100, 3] == 0
     assert load[-1, 2] == 0
+
+
+def test_virtual_flow_sign_and_units():
+    import numpy as np
+
+    from dx300sim.flex8dof import params
+    from tools.j1_report import flow
+
+    p = params()
+    for velocity in [1, -1]:
+        Q = flow(p, np.full(3, velocity), np.array([1, -1, 1]))
+        assert Q[0] == pytest.approx(60000 * np.pi / 4 * p["cyl"][0, 0] ** 2 * velocity)
+        assert abs(Q[1]) < 60000 * np.pi / 4 * p["cyl"][1, 0] ** 2
+
+
+def test_inertia_replay():
+    import numpy as np
+
+    from tools.j1_inertia import loads
+
+    a = loads()
+    assert a.shape == (1801, 7)
+    assert np.isfinite(a).all()
+    assert np.all(a[-1, 1:] == 0)
+    assert np.max(abs(a[:, 1])) > 0
