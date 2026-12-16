@@ -55,7 +55,7 @@ def estimate(states, t, link, p):
     return residual / scale
 
 
-def case(job, audit=None):
+def case(job, audit=None, estimator=estimate):
     cfg, kind, move, mode, fine = job
     old = baseline(kind, True)[move]
     mass = float(old["payload_kg"])
@@ -123,7 +123,7 @@ def case(job, audit=None):
             ctrl.m_hat = float(np.clip(updated, 0, 2 * C.PAYLOAD_FULL_KG))
             ctrl.prev = None
         else:
-            observed = estimate(X, t, link, p)
+            observed = estimator(X, t, link, p)
             ctrl.m_hat = float(
                 np.clip(ctrl.m_hat + ctrl.alpha * (observed - ctrl.m_hat), 0, 2 * C.PAYLOAD_FULL_KG)
             )

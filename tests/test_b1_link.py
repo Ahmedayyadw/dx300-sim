@@ -66,3 +66,16 @@ def test_sustained_band_and_late_exit():
 
     assert settled(np.array([1.0, 0.0, 1.0, 0.0]), 0.1, 0.05) == pytest.approx(0.15)
     assert np.isnan(settled(np.array([1.0, 0.0, 1.0]), 0.1, 0.05))
+
+
+def test_newton_euler_about_boom_pivot():
+    from tools.j1_moment import impulse
+
+    p = C.setup(510)
+    t = np.array([0.0, 0.02, 0.05])
+    x = np.random.default_rng(0).normal(size=(3, 16))
+    v = x[:, 4:8]
+    m = np.array([D.M(q, p["P"])[1] for q in x[:, :4]])
+    bias = np.array([(D.h(q, w, p["P"]) + D.G(q, p["P"]))[1] for q, w in zip(x[:, :4], v)])
+    expected = np.sum((m[1:] + m[:-1]) * np.diff(v, axis=0) / 2) + np.trapezoid(bias, t)
+    assert impulse(x, t, p, 510) == pytest.approx(expected, rel=1e-11)
