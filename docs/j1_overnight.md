@@ -82,3 +82,32 @@ checkpoints. SAC uses MLP, Adam learning rate 0.0003, undiscounted finite
 horizon, automatic entropy, 100 random initial steps and one gradient
 step per step thereafter, batch 256. See [config](../configs/27_j1_protocol.yaml).
 162 tests passed after this integration, four Gymnasium warnings.
+
+## P3, P5, P7 · linkage and loaded dump
+
+Run after the earlier [L25 and attached-load exports](j1_followup.md).
+
+```bash
+matlab -batch "addpath('matlab/flex8dof'); j1_closure; j1_playback(true)"
+python -m tools.j1_closure
+python -m tools.j1_energy_movie --aligned
+```
+
+[Errors](../rl/j1_closure.csv) · [geometry](../rl/j1_closure.pdf) ·
+[frame](../rl/j1_aligned.png). MATLAB reconstructs global pins, solving
+the two constant-length constraints for node velocity by projecting it
+onto the two connecting rods. The old viewer repositioned C4 without
+carrying the linkage mounts. At 360 aligned clay outputs bucket length
+RMSE fell from 106.26 mm to 0.000002 mm. Maximum velocity discrepancy
+across axes was below 0.002 mm/s. This tests common geometry, not CAD
+accuracy. Pin force history remains the original Design A approximation.
+Interactive MATLAB now defaults to aligned geometry, with Pause, speed,
+view reset and scrubbing. Use j1_playback(false,false) for old geometry.
+Batch export, end playback, top and reset callbacks executed successfully.
+The GIF in runs/j1_aligned.gif contains 180 samples. No new SLX.
+
+[Dump window](../rl/j1_dump.csv) reuses the attached payload trace for
+9.35–12.49 s. L25 holds mass through that phase and removes it at return.
+No claim of physical discharge. At unchanged 10%, 2 mm and 0.95 screens,
+boom passed, arm failed correlation (0.9412), bucket failed travel
+(2.483 mm). The existing lift result is unaffected.

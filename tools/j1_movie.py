@@ -22,17 +22,44 @@ def positions(q, p):
     return {k: np.array([r * np.cos(q[0]), r * np.sin(q[0]), z]) for k, (r, z) in points.items()}
 
 
+def aligned(q, p):
+    """Keep secondary lever vectors local to the joint used by the plant."""
+    b, a, k = np.cumsum(q[1:])
+    B, A, _ = p["L"]
+    g = p["pins_ab"]
+    ref = P.REF["boom"]
+    arm = ref + g["q3_ref"]
+    r = P._rot
+    c = dict(A=np.zeros(2), A2=p["Bpin"], B1=r(b - p["thref"], p["Cref"]), B3=r(b, [B, 0]))
+    c["C4"] = c["B3"] + r(a, [A, 0])
+    c["B2"] = c["B3"] + r(b - ref, np.subtract(g["B2"], g["B3"]))
+    c["C1"] = c["B3"] + r(a - arm, np.subtract(g["C1"], g["B3"]))
+    for key in ("C2", "C3", "E1"):
+        c[key] = c["C4"] + r(a - arm, np.subtract(g[key], g["C4"]))
+    c["D1"] = c["C4"] + r(k - arm - g["q4_ref"], np.subtract(g["D1"], g["C4"]))
+    v = c["D1"] - c["C3"]
+    d = np.linalg.norm(v)
+    if not abs(P.L_ROCKER - P.L_LINK) < d < P.L_ROCKER + P.L_LINK:
+        raise ValueError("Four-bar closure lost")
+    angle = np.arccos((P.L_ROCKER**2 + d * d - P.L_LINK**2) / (2 * d * P.L_ROCKER))
+    candidates = [c["C3"] + P.L_ROCKER * r(s * angle, v / d) for s in (-1, 1)]
+    c["E1"] = min(candidates, key=lambda point: np.linalg.norm(point - c["E1"]))
+    c = {key: value + [p["r0"], p["z0"]] for key, value in c.items()}
+    c["tip"] = F.tip(q, p)
+    return {key: np.array([x * np.cos(q[0]), x * np.sin(q[0]), z]) for key, (x, z) in c.items()}
+
+
 @lru_cache
 def font(size, bold):
     return ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
 
 
-def render(save_preview=True):
+def render(save_preview=True, geometry=positions):
     p, ref, _, _ = setup("24_flex8dof_cycle_fast", 275)
     r = np.genfromtxt("rl/j1_virtual.csv", delimiter=",", names=True, dtype=None, encoding="utf8")
     q = np.radians(np.column_stack([r[k + "_deg"] for k in ("swing", "boom", "arm", "bucket")]))
-    coords = [positions(a, p) for a in q]
-    initial = positions(ref(0)[0], p)
+    coords = [geometry(a, p) for a in q]
+    initial = geometry(ref(0)[0], p)
     level = initial["tip"][2]
     links = [("A2", "B1"), ("B2", "C1"), ("C2", "E1")]
     # Equal-scale orthographic view. Camera faces the midpoint of the swing.

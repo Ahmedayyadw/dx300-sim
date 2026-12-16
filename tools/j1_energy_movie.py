@@ -14,12 +14,12 @@ def ledger(t, power):
     )
 
 
-def frames():
+def frames(updated=False):
     from PIL import Image, ImageDraw
 
     from dx300sim import flex8dof as F
     from tools.j1_checks import setup
-    from tools.j1_movie import GREY, INK, ORANGE, TEAL, font, render
+    from tools.j1_movie import GREY, INK, ORANGE, TEAL, aligned, font, positions, render
 
     p, *_ = setup("24_flex8dof_cycle_fast", 275)
     z = np.load("runs/j1_clay.npz")
@@ -59,7 +59,13 @@ def frames():
         draw.text(
             (32 + 690 * sec / t[-1], 872), f"{sec} s", anchor="mm", font=font(14, False), fill=INK
         )
-    for j, (frame, k) in enumerate(zip(render(save_preview=False), indexes, strict=True)):
+    for j, (frame, k) in enumerate(
+        zip(
+            render(save_preview=False, geometry=aligned if updated else positions),
+            indexes,
+            strict=True,
+        )
+    ):
         img = base.copy()
         img.paste(frame.convert("RGB"), (0, 0))
         d = ImageDraw.Draw(img)
@@ -85,14 +91,19 @@ def frames():
             (790, 853), "Overlap assumes lossless immediate reuse.", font=font(15, False), fill=GREY
         )
         if j == len(indexes) // 2:
-            img.save("rl/j1_energy_frame.png")
+            img.save("rl/j1_aligned.png" if updated else "rl/j1_energy_frame.png")
         yield img.quantize(colors=128)
 
 
 if __name__ == "__main__":
-    movie = frames()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--aligned", action="store_true")
+    updated = parser.parse_args().aligned
+    movie = frames(updated)
     next(movie).save(
-        "runs/j1_energy.gif",
+        "runs/j1_aligned.gif" if updated else "runs/j1_energy.gif",
         save_all=True,
         append_images=movie,
         duration=100,

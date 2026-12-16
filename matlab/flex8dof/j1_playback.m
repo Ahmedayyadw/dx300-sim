@@ -1,7 +1,8 @@
-function fig=j1_playback(exportOnly)
+function fig=j1_playback(exportOnly,aligned)
 % Replay the saved L25 clay states without re-running the Lab 21 model.
 % j1_playback opens an interactive viewer. j1_playback(true) exports one frame.
 if nargin<1, exportOnly=false; end
+if nargin<2, aligned=true; end
 R=readtable('rl/j1_virtual.csv','TextType','string');
 M=readtable('rl/j1_clay_matlab.csv');
 assert(all(R.source=="simulation") && all(diff(R.t_s)>0))
@@ -14,6 +15,7 @@ p.L(3)=cfg.bucket_m;
 g=pin_geom();
 % Preserve secondary Design A pin estimates, align pivots to the L25 lengths.
 g.LOC.B3=[p.L(1),0]; g.LOC.C4=[p.L(2),0]; g.LOC.D2=[p.L(3),0];
+if aligned, g=j1_linkage(p); end
 N=height(R);
 nodes={'A','B3','C4','D2','A2','B1','B2','C1','C2','E1','C3','D1'};
 xyz=zeros(numel(nodes),3,N);
@@ -59,7 +61,9 @@ annotation(fig,'textbox',[.05 .065 .93 .05],'String',...
 if exportOnly
     [~,idx]=max(R.payload_kg);
     show(idx)
-    exportgraphics(fig,'runs/j1_playback_light.png','Resolution',150);
+    name='runs/j1_playback_light.png';
+    if aligned, name='runs/j1_aligned_matlab.png'; end
+    exportgraphics(fig,name,'Resolution',150);
 else
     slider=uicontrol(fig,'Style','slider','Units','normalized','Position',[.05 .025 .65 .03],...
         'Min',1,'Max',N,'SliderStep',[1 10]/(N-1),'Value',1,'Callback',@(src,~)show(round(src.Value)));
@@ -67,6 +71,10 @@ else
         'String','Play','Callback',@play);
     uicontrol(fig,'Style','pushbutton','Units','normalized','Position',[.85 .02 .11 .04],...
         'String','Top view','Callback',@(~,~)view(ax,0,90));
+    speed=uicontrol(fig,'Style','popupmenu','Units','normalized','Position',[.56 .10 .08 .04],...
+        'String',{'0.5x','1x','2x'},'Value',2);
+    uicontrol(fig,'Style','pushbutton','Units','normalized','Position',[.65 .10 .10 .04],...
+        'String','Reset view','Callback',@(~,~)view(ax,35,21));
     show(1)
 end
     function show(i)
@@ -89,15 +97,22 @@ end
         drawnow
     end
     function play(src,~)
-        src.Enable='off';
+        if strcmp(src.String,'Pause'), src.String='Play'; return, end
+        src.String='Pause';
+        rates=[.5 1 2];
         first=round(slider.Value);
         if first>=N, first=1; end
-        clock0=tic;
+
         for n=first:N
             if ~isgraphics(fig), return, end
+            if ~strcmp(src.String,'Pause'), return, end
+            clock0=tic;
             slider.Value=n; show(n)
-            pause(max(0,R.t_s(n)-R.t_s(first)-toc(clock0)))
+            if ~isgraphics(fig), return, end
+            if n<N, pause(max(0,(R.t_s(n+1)-R.t_s(n))/rates(speed.Value)-toc(clock0))); end
+            if ~isgraphics(fig), return, end
+            if round(slider.Value)~=n, break, end
         end
-        if isgraphics(src), src.Enable='on'; end
+        if isgraphics(src), src.String='Play'; end
     end
 end
