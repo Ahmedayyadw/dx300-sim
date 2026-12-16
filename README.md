@@ -4,11 +4,16 @@ The model couples swing, boom, arm and bucket motion to four compliant actuators
 The results below come from simulation. Brochure comparisons constrain geometry,
 and field validation of pressures, loads and energy remains open.
 
-[Engineering review](docs/engineering_review.md) · [3D-4 MATLAB commands and results](docs/moving_arm.md) · [Soil sensitivity](docs/soil_sensitivity.md)
+[J1 Plan v3 and evidence for every lab](docs/j1_plan_v3_audit.md) · [Engineering review](docs/engineering_review.md) · [3D-4 MATLAB commands and results](docs/moving_arm.md) · [Soil sensitivity](docs/soil_sensitivity.md)
+
+**J1 status, 16 December 2026.** L24 meets its simulated timing target.
+L25 still needs a 1% energy balance. The repository's “Lab 27” digging mode
+extends L26, and its “Lab 28” soil sweep supports the soil analysis.
+The original J1 L27 full-cycle SAC and L28 common benchmark remain open.
 
 ![Energy vs accuracy on the full model at 323.6 bar: economical PD, residual SAC, plain SAC and behaviour cloning](rl/20_p1_energy_accuracy_relief3236.png)
 
-*Mean mechanical energy per move vs mean boom-tip error on the 8-DOF model, 100 unseen moves (seed 123), main relief 323.6 bar; learners: 3 seeds, 100k steps each. Written by `python rl/20_p1_summary.py --pd 15e_flex8dof_pd_relief3236.csv --eval 19b_flex8dof_eval100_relief3236.csv --suffix _relief3236`. All values are simulation results; arm and bucket pins are ESTIMATED.*
+*Mean mechanical energy per move vs mean boom-tip error on the 8-DOF model, 100 unseen moves (seed 123), main relief 323.6 bar; learners: 3 seeds, 100k steps each. Historical figure from Lab 20. All values are simulation results; arm and bucket pins are ESTIMATED.*
 
 ![stable-baselines3](https://img.shields.io/badge/stable--baselines3-2.9.0-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C?logo=pytorch&logoColor=white)
@@ -21,14 +26,14 @@ and field validation of pressures, loads and energy remains open.
 
 Master's thesis work, Automotive Mechatronics M.Sc., Istanbul Okan University (advisor: Dr. Can Gökçe), on a digital twin of a Doosan DX300 hydraulic excavator. The repo has two parts:
 
-1. **Full front attachment (Labs 14–28 and B1).** An eight-degree-of-freedom model for controller comparisons, force reconstruction and soil sensitivity.
+1. **Full front attachment (Labs 14–26, B1 and supporting studies).** An eight-degree-of-freedom model for controller comparisons, force reconstruction and soil sensitivity.
 2. **Boom-only study (Labs 03–13, archived below).** Energy vs accuracy for learned control (SAC, TD3, PPO, BC, CQL, IQL) of the boom joint alone. Result: no learned controller beats a tuned PID with a payload estimator.
 
 ## Results: full front attachment
 
 Main relief is 330 kgf/cm² (323.61945 bar). Earlier runs used 330 bar. The B1 and P1 boom benchmarks use a 1.60 m bucket radius. The current cycle configs use 1.802 m identified from a digging-force target.
 
-### Controller benchmark (paper P1)
+### Controller benchmark (P1, original cohort)
 
 Boom moves on the 8-DOF model (arm and bucket held), 100 unseen moves, full bucket (2,286 kg), 323.6 bar. Mean ± std over seeds ([rl/20_p1_summary_relief3236.csv](rl/20_p1_summary_relief3236.csv)).
 
@@ -40,7 +45,11 @@ Boom moves on the 8-DOF model (arm and bucket held), 100 unseen moves, full buck
 | Plain SAC | 3 | 34.0 ± 26.6 | 17.10 ± 6.82 | 35.34 | 158.1 ± 4.7 | +11.2 |
 | Behaviour cloning | – | 98.0 | 30.09 | 43.60 | 139.4 | −2.0 |
 
-PD has the lowest mean error in this P1 table. Behaviour cloning uses less absolute work with substantially larger errors. [Lab 20b](rl/20b_seed_stats.py) reports pump estimates and seed statistics.
+PD has the lowest mean error in this P1 table. Behaviour cloning uses less absolute work with substantially larger errors. [Lab 20b](rl/20b_seed_stats.py) computes pump estimates and seed statistics.
+The [later cohort](rl/20_p1_summary_final.csv) includes four replacement SAC models,
+retrained BC and B1. Its plain SAC miss rate is 30.333% and its BC miss rate is
+78%. Do not combine the two cohorts. The original summary script selects BC
+by log order, so check the selected run before regenerating the historical figure.
 
 ### Lab 21: one dig-and-dump cycle, every force recorded
 
@@ -48,7 +57,7 @@ PD has the lowest mean error in this P1 table. Behaviour cloning uses less absol
 
 *Dig → lift → swing to truck → dump → swing back, 23.9 s, payload 2,286 kg (1.27 m³ × 1,800 kg/m³, density ESTIMATED), no soil forces. Written by `python rl/21_flex8dof_cycle.py`; joint angles in [rl/21_flex8dof_cycle_motion.png](rl/21_flex8dof_cycle_motion.png), pressures in [rl/21_flex8dof_cycle_pressures.png](rl/21_flex8dof_cycle_pressures.png).*
 
-The [rounded phase data](rl/21_flex8dof_cycle_phases.csv) sum to 447.8 kJ of drive work and 287.6 kJ of negative work. Actual energy recovery would depend on a separate circuit and its losses.
+The [rounded phase data](rl/21_flex8dof_cycle_phases.csv) sum to 447.8 kJ of drive work and 287.6 kJ of negative work. The [21b relief-corrected phases](rl/21b_flex8dof_cycle_relief3236_phases.csv) sum to 453.7 and 293.5 kJ respectively. Actual energy recovery would depend on a separate circuit and its losses.
 
 ### Force atlas: design checks (MATLAB, `matlab/flex8dof/run_12_force_atlas.m`)
 
@@ -65,7 +74,7 @@ The [MATLAB force atlas](matlab/flex8dof/README.md) covers free-body balances, d
 | 18 | Sensitivity of the PD, ± 20 % per parameter, β = 1.0 GPa, friction × 1.6 | Mean boom-tip error 0.23–0.65 cm (nominal 0.42); friction has the largest effect, β mostly changes the bucket tip ([rl/18_flex8dof_sensitivity.csv](rl/18_flex8dof_sensitivity.csv)). |
 | 19 | Evaluation of the trained SAC models on the 100 unseen moves (19b at 323.6 bar) | See the benchmark table. |
 | 20 | P1 summary table and figure (20b: seed statistics and pump energy) | Figure at the top. |
-| 21 | Full working cycle with every pin, cylinder and pressure; MATLAB mirror, 3D animation and force atlas | 23.9 s, 453.8 / 293.5 kJ, A1 peak 519 kN. |
+| 21 | Full working cycle with every pin, cylinder and pressure; MATLAB mirror, 3D animation and force atlas | 21b rounded phases, 23.9 s, 453.7 / 293.5 kJ, A1 peak 519 kN. |
 
 ### B1 • Model-based boom controllers
 
@@ -101,13 +110,13 @@ Lab 22 uses a prescribed path and a different force definition from Lab 25. Its
 old clay arm relief estimate of 126.5% used the wrong external torque sign and
 is superseded. The soil strengths and penetration resistance are ESTIMATED.
 
-### Labs 26–27 • Comparing like payloads
+### J1 L26 • Comparing like payloads
 
-[All six controllers and four conditions](rl/26_cycle_controllers.csv)
+[Three controllers, two digging modes and four conditions](rl/26_cycle_controllers.csv)
 
 In Lab 26, PD, LQR and ADRC acting throughout the clay cycle collect 19, 119 and
 228 kg respectively. Their energy totals correspond to different amounts of work.
-In Lab 27 the same actuator loop drives the dig for all three. The table compares
+In the digging-mode extension the same actuator loop drives the dig for all three. The table compares
 the subsequent controllers at equal collected mass within each row.
 
 | Soil | Mass (kg) | Fill (%) | Drive work PD / LQR / ADRC (kJ) | Peak boom error PD / LQR / ADRC (°) |
@@ -119,7 +128,7 @@ the subsequent controllers at equal collected mass within each row.
 LQR had the lowest cycle drive work and peak boom error in these three matched
 simulations. The differences do not establish fuel savings on an excavator.
 
-### Lab 28 • Cohesion and friction angle
+### Supporting soil study • Cohesion and friction angle (repository Lab 28)
 
 [Study and reproduction commands](docs/soil_sensitivity.md) · [Grid CSV](rl/28_soil_sensitivity.csv)
 · [Refinement CSV](rl/28_corner.csv) · [Vector figure](rl/28_soil_sensitivity.pdf)
@@ -149,7 +158,7 @@ dx300-sim/
 │   ├── lab08a/            Simscape Multibody + Fluids boom model (boom-only study)
 │   └── lab09b2/           Simscape energy runs (boom-only study)
 ├── paper/               boom paper sources and figures
-├── configs/             Hydra configs including Lab 28
+├── configs/             Hydra configs including the soil study
 ├── runs/                run log (runs.csv); trained models stay local (gitignored)
 ├── ml/                  early fault detection experiments
 ├── docs/                design notes, parameter audit, payload estimator
@@ -227,9 +236,11 @@ pump input have different definitions.
 The [3D-4 check](docs/moving_arm.md) compares the same unloaded, zero-swing
 trajectory in Python and Simscape. The initialized, unshifted arm fails the
 provisional screen (14.26 mm travel RMSE and 13.91% normalized force RMSE).
-An offline preview with settling passes (0.50 mm and 4.37%). This diagnostic
-uses future commands. Physical validation and the [remaining work](ROADMAP.md)
-are open.
+A one-second stationary lead-in and two 5 ms input filter stages reduce
+the arm errors to 1.431 mm and 5.91% at a 0.5 ms maximum solver step,
+without preview. All three axes pass this unloaded screen. The [sampling
+check](rl/3d4_sampling.pdf) shows why the same conclusion cannot be applied
+to peaks. The loaded L25 comparison and physical validation remain open.
 
 ## Archive: boom-only study (Labs 03–13)
 
@@ -399,7 +410,7 @@ matlab -batch "cd('matlab/lab08a'); stage4_run"
 
 ## Citation
 
-Paper P1 under preparation (target: IEEE ICVES 2027). Until publication, cite the repository via [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
+The J1 venue decision is pending. Until publication, cite the repository via [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
 
 ## Author
 

@@ -4,6 +4,18 @@ Newest first. Older history: `git log` and the lab tables in README.md.
 
 ## Unreleased (`feat/b1-lqr-adrc`)
 
+### 16 Dec 2026 • Original J1 roadmap and unshifted motion
+
+- Verified the recovery archive against 147 Git blobs and reconciled the
+  original checkout without overwriting alternate inputs or the local run log.
+- Audited all 39 entries of the 15 December J1 Labs Plan v3. Restored the
+  original L27 and L28 definitions. Separated P1 cohorts and L21 versions.
+- Added unshifted Simscape runs with a stationary hold, shorter input filters
+  and solver step checks. Retained the failed baseline and reported the
+  sampling sensitivity of force and the signed cylinder work.
+- Python regressions reached 123 passes. Full loaded 3D-4, L25 energy closure
+  and field validation remain open. PR #41 stays in draft.
+
 ### 16 Dec 2026 • Engineering review
 
 - Converted existing PR #41 to draft. No merge. Updated README, review and handover.

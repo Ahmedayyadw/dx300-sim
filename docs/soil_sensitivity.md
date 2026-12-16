@@ -1,4 +1,6 @@
-# Lab 28 • Soil strength and closed-loop response
+# Soil strength and closed-loop response
+
+This supporting study uses repository prefix 28. The [J1 workbook](j1_plan_v3_audit.md) reserves L28 for the full-cycle controller benchmark.
 
 ## Design
 

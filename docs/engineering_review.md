@@ -125,7 +125,7 @@ benchmark before interpreting small differences. Historical controller data are 
 B1 shares the payload estimator, 100 start/target pairs (seed 123), 10 s horizon and
 load steps at 5 s across controllers. Baseline carries 2,286 kg, half-fill goes from
 1,143 to 2,286 kg, fill from zero to full and dump from full to zero. The same pairs
-recur across variants. The cycle controllers know the simulated payload. Lab 27
+recur across variants. The cycle controllers know the simulated payload. The L26 digging-mode extension
 shares the continuous actuator loop during digging, so identical dig fill cannot
 distinguish the free-motion controllers. Compare whole-cycle work at matched payload.
 No significance or real-world fuel ranking is inferred.
@@ -169,8 +169,8 @@ weight and payload inertia. Avoid direct comparisons of the two force totals.
   Neither subtract the two energies nor divide them to infer measured efficiency.
 * Cycle drive and negative work integrate max(±τᵢ θ̇ᵢ, 0) per actuator, after command
   saturation and modeled boom losses. Negative work is an upper-bound opportunity
-  before conversion losses. No recovery circuit is present. Lab 21–27 phase sums
-  omit small sample intervals straddling phase boundaries. Lab 28 integrates directly
+  before conversion losses. No recovery circuit is present. Cycle phase sums
+  omit small sample intervals straddling phase boundaries. The soil sweep integrates directly
   across all recorded samples and interpolates the dig endpoint.
 
 ## Remaining physical tests

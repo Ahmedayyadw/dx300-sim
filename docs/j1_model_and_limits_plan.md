@@ -1,7 +1,7 @@
-# J1 (IJASTECH): honest limits (W-0) and Model section plan
+# J1 • honest limits (W-0) and Model section plan
 
 > **Historical writing plan, 15 December.** Use the [engineering review](engineering_review.md),
-> [Lab 28](soil_sensitivity.md), [Simscape replay](moving_arm.md) and current CSVs
+> [soil sweep](soil_sensitivity.md), [Simscape replay](moving_arm.md) and current CSVs
 > for numerical claims. Earlier force, pressure, timing and calibration statements
 > below are superseded. In particular the prescribed-path clay arm ratio is 59.0%.
 > Field validation is outstanding.
@@ -15,10 +15,10 @@ yet verified against a primary source is marked [CHECK]. Ahmed writes the prose;
 
 | # | Limit | Numbers / source | Effect on the results | Fix / next step |
 |---|---|---|---|---|
-| 1 | Soil parameters are textbook estimates | sand rho 1600 kg/m3, c 0, phi 32 deg; clay 1800 kg/m3, c 30 kPa, phi 20 deg; gravel 1900 kg/m3, phi 40 deg; delta = 2/3 phi, c_a = c/2 (dx300sim/soil.py) | Absolute soil forces and dig energy (66 / 151 / 128 kJ with digging mode) are indicative, not site values | Lab 28 covers c and phi. Calibrate on measured cylinder pressures |
+| 1 | Soil parameters are textbook estimates | sand rho 1600 kg/m3, c 0, phi 32 deg; clay 1800 kg/m3, c 30 kPa, phi 20 deg; gravel 1900 kg/m3, phi 40 deg; delta = 2/3 phi, c_a = c/2 (dx300sim/soil.py) | Absolute soil forces and dig energy (66 / 151 / 128 kJ with digging mode) are indicative, not site values | The soil sweep covers c and phi. Calibrate on measured cylinder pressures |
 | 2 | Teeth area and penetration resistance estimated | 5 teeth x 50 x 30 mm = 0.0075 m2; sigma_pen 1.0 / 1.5 / 3.0 MPa (sand / clay / gravel) | Penetration term 7.5 / 11.3 / 22.5 kN; dominant in gravel at shallow depth | Cite a penetration-resistance source or show the sensitivity |
 | 3 | FEE rake angle clipped to [10, 90] deg | Blade angle on the Lab 21 dig path 61-115 deg; values above 90 deg are clipped | Cutting force in the last part of the dig (bucket curled past vertical) is approximate | State it; option: switch to a curl-phase model (bucket rotation) |
-| 4 | Soil force held over each 0.05 s control step | Lab 25 SoilContact (zero-order hold) | Lab 28 peak contact changes by up to 18.49% when halving the update period | Report paired periods and refinement |
+| 4 | Soil force held over each 0.05 s control step | Lab 25 SoilContact (zero-order hold) | Soil sweep peak contact changes by up to 18.49% when halving the update period | Report paired periods and refinement |
 | 5 | ~~Pin forces do not include the soil force yet~~ RESOLVED 16 Dec 2026 | flex8dof_pins.pin_forces now takes the soil force (tau_ext / F_tip_ext); tests/test_l25_pins_soil.py; results rl/25b_pin_loads_soil.csv | Dig-phase pin loads now include soil | Quote dig pin loads from rl/25b_pin_loads_soil.csv |
 | 6 | Arm and bucket cylinder mounting pins are MathWorks defaults | Excavator-Simscape Design A; arm pins give only ~115 deg of arm travel from the 1.755 m stroke (DX300 needs ~130 deg) | Joint limits cannot come from the cylinder strokes; arm / bucket cylinder moment arms approximate | Joint limits taken from the literature (item 7); real pins from the dealer drawing |
 | 7 | Joint limits and boom foot from a non-peer-reviewed sibling-machine preprint | Shahna et al. 2026, Preprints.org 202610.1019, DX300LC-5: boom foot (0.120, 1.85) m, arm -160..-30 deg, bucket -145..47 deg | Working range depends on these | Independent check: own identification from the brochure gave (0.101, 1.761) m and arm -163..-26 deg -> agreement 2-9 cm, 3-4 deg |
