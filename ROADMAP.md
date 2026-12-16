@@ -1,5 +1,7 @@
 # J1 Labs Plan v3 • 15 December 2026
 
+[17 December morning report](docs/j1_morning.md) · L27 zero-residual parity passed on three soils. Three converged policy seeds remain open. The [four-controller mechanical subset](rl/j1_common.csv) supports L28 preparation only. L23 fails for the 1.802 m geometry. 3D-4 has a direct fixed-mass lift check.
+
 [17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Weighted mass RMSE fell in 41 of 42 pairs but absolute work rose in 18. The rated-speed plant reached 288 kW. See the [repository audit](docs/j1_size.md).
 
 [Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.

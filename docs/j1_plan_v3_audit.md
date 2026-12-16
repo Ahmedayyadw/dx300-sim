@@ -14,8 +14,8 @@ The table below preserves the initial audit at eac7c48. For current status
 use the [execution record](j1_execution.md) and [roadmap](../ROADMAP.md).
 FIX-2 ran in both codes. CHK-1 has an independent force check and an open
 citation requirement. L25 met the mechanical energy criterion. Lift ran.
-Loaded 3D-4 passed for a prescribed inertial wrench only. The [matched L26 subset](../rl/j1_l26.csv) had no sampled pressure violations.
-The B1 stress review found torque-dependent estimator differences. Resolve the signal choice before ranking. The separate [3D-2 run](../rl/j1_fluids.csv)
+The additional constant-mass CAD lift passed on the matching window. Independent digging remains open. The [matched L26 subset](../rl/j1_l26.csv) had no sampled pressure violations.
+Use transmitted torque for the link observer. See the [17 December update](j1_morning.md) for B1, R1, L23 geometry failures, CT-1, L27 parity and L28 blockers. The separate [3D-2 run](../rl/j1_fluids.csv)
 tested pressure overrides but failed the power comparison. The initial
 status rows below remain historical.
 

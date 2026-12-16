@@ -1,4 +1,6 @@
-# Handover • 16 December 2026
+# Handover • 17 December 2026
+
+[17 December morning report](docs/j1_morning.md) · Resume with the L27 protocol and the attachment identification check. Preserve the 54 residual cases, including nine unsettled outcomes. The fresh-output MATLAB commands are in the execution log.
 
 [17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Weighted mass RMSE fell in 41 of 42 pairs but absolute work rose in 18. The rated-speed plant reached 288 kW. See the [repository audit](docs/j1_size.md).
 
