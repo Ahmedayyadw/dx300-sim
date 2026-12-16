@@ -1,0 +1,7 @@
+# Math toolset (see CLAUDE.md, "Math toolset"). Install inside .venv on top of requirements.txt:
+#   pip install -r requirements-math.txt
+# Versions checked on 16 Dec 2026 (Python 3.13, full pytest suite passes with these installed).
+sympy==1.14.0
+control==0.10.2
+casadi==3.8.2
+statsmodels==0.15.0

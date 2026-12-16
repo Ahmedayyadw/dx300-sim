@@ -1,0 +1,28 @@
+# Changelog
+
+Newest first. Older history: `git log` and the lab tables in README.md.
+
+## Unreleased (`feat/b1-lqr-adrc`)
+
+### 16 Dec 2026, Claude (handover session)
+- Merged `master` into the branch (README full-arm rewrite, PR #39); no conflicts; 103 tests pass.
+- `tools/b1_table.py --suffix _cap`: summary of the relief-cap run in `rl/b1_summary_cap.csv`
+  (all controllers peak at 323.6 bar; LQR baseline 0.18 cm vs PD 0.47 cm). Default output unchanged (tested).
+- Added `requirements-math.txt` (referenced by CLAUDE.md but missing).
+- `docs/j1_model_and_limits_plan.md`: limit #5 (soil in pin loads) marked resolved (Lab 25b).
+- Added AGENTS.md, PROJECT_STATUS.md, ROADMAP.md, CHANGELOG.md, HANDOVER.md.
+
+### 15–16 Dec 2026, Claude Code
+- B1: LQR and ADRC boom baselines with tuning sweep, final runs at 323.6 bar, opt-in relief cap.
+- L22 bucket-soil force model (FEE, 5 components, 3 soils), official bucket width 1.334 m.
+- L23 working range vs brochure; boom foot and joint limits from the literature.
+- L24 18.0 s cycle with lift overlapped with swing.
+- L25 soil in the closed-loop cycle, stiff digging mode; L25b soil in the pin loads.
+- L26/L27 PD, LQR, ADRC (+ digging mode) on the soil cycle.
+- J1 settings: arm 3.10 m, bucket radius 1.802 m identified from ISO digging forces; L21–L26 rerun.
+- runlog: result files no longer mark a run `git_dirty`.
+- 3D: DX300 Simscape excavator model, Python → Simscape bridge, 3D-4 statics confirmed, 2D animation.
+- J1 honest-limits table and Model-section plan.
+
+## v0.1.0 (`master`)
+- P1 benchmark at 323.6 bar, Lab 21 cycle, force atlas, README full-arm rewrite (up to PR #39).
