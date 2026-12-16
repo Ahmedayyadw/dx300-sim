@@ -1,6 +1,6 @@
 # Handover • 16 December 2026
 
-[17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Pump displacement alone still leaves 227 kW peak demand.
+[17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Weighted mass RMSE fell in 41 of 42 pairs but absolute work rose in 18. The rated-speed plant reached 288 kW. See the [repository audit](docs/j1_size.md).
 
 [Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 

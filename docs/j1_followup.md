@@ -91,3 +91,67 @@ under prescribed motion. Only the 555 loaded lift/swing timestamps
 not be used for validation. Boom/arm/bucket force NRMSE 2.49/2.37/1.87%
 meets the existing screens. This does not verify changing mass, hydraulic
 tracking, real pin forces or field loads. Regression 142 passed, 4 warnings.
+
+### Independent equation check and two-move matrix
+
+Use `env -u OPENBLAS_NUM_THREADS python -m tools.j1_moment` (5a792c0).
+For each COM use its radial and vertical offsets r,z from the boom pivot.
+About that pivot the contribution per kg is r(a_z+g)−z a_r plus
+L²/12 times [φ̈ + sin φ cos φ ψ̇²]. The radial acceleration includes
+−(r+r₀)ψ̇². SymPy differentiates the swing kinetic term. With the same
+interval accelerations and endpoint averages this [Cartesian reconstruction](../rl/j1_moment.csv)
+reproduces the 39.69 and 17.92 kg LQR peaks and the move 60 regressions.
+Maximum peak difference across eight trials is under 0.00007 kg. This
+cross-check shares the integrator, controller and mass assumptions.
+
+Run `env -u OPENBLAS_NUM_THREADS python -m tools.j1_matrix` (d4520f1)
+then `python -m tools.j1_paired`. [84 simulations](../rl/j1_matrix.csv)
+form [42 pairs](../rl/j1_paired.csv) · [plot](../rl/j1_paired.pdf).
+These are two moves, the largest upward and downward reference changes
+in the seed 123 data (68 and 70). Per controller and direction compare
+historical vs weighted on four B1 histories plus full-load cases with
+5% multiplicative Gaussian torque noise (Lab 09d, one draw per hold,
+common seed 0) or ±20% physical COM distance (Lab 18), one at a time.
+No noise calibration. The controller retains nominal geometry.
+Held traces under runs/20261217-013344_j1_matrix_s0/ include all joint
+states and raw, applied and transmitted torque. All 24 clean historical
+rows reproduce endpoint error exactly and work within 3e−12 kJ.
+
+Mass RMSE uses estimates at command issue, including the initial prior
+and the first command at the 5 s payload jump. Weighted RMSE fell in 41
+pairs but rose 0.414 kg on PD 68 fill. From 5 s onward 15 cases worsened,
+most notably ADRC 68 dump (+261.37 kg). A prior weighted by previous
+information cannot infer an unannounced load jump immediately. Full-load
+mean RMSE across six weighted runs rose from 3.72 kg to 92.18 with noise
+and 160.90/161.58 with COM error. The combined ADRC change includes the
+observer correction. Bias and payload cannot generally be separated from
+one link torque alone. Observability depends on posture and acceleration.
+
+Final tip error declined in 35 pairs, absolute boom work in 24. Noise
+raised weighted mean final error to 0.579 cm vs 0.420 historical.
+Overshoot uses signed target crossing at 5 ms. Settling is the first 50 ms
+sample remaining within 2% of the requested excursion through 10 s,
+a descriptive metric only. All settled by that definition. This is no
+stability proof. Command effort is RMS requested torque. Saturation time
+integrates an indicator within each hold. Signed equivalent pressure
+reached both ±323.61945 bar boundaries by construction. No real valve
+compliance or controller superiority is established. Retain historical B1.
+
+### Rated speed and power
+
+Run the same fresh MATLAB project with `j1RatedSpeed=true; j1_displacement`
+(00429c0), then `python -m tools.j1_hydraulic`. The source speed and its
+measurement filter initial values change together. [Rated run](../rl/j1_rated.csv),
+[power reconstruction](../rl/j1_hydraulic.csv), [ideal bounds](../rl/j1_ideal_envelope.csv)
+and [plot](../rl/j1_hydraulic.pdf). At 1,900 rpm the two shafts reached
+288.28 kW, 1,448.90 N m and 1,006.65 kJ of integrated excess. For each
+pump Δp[bar] D[cm³/rev] n[rpm]/600000 matches mechanical kW collectively
+within 0.00018 kW. This behaves like ideal conversion. No measured
+efficiencies. At equal pressures the ideal per-pump ceiling is the smaller
+of nD/1000 and 300 P_rated / Δp in L/min. At 320 kgf/cm² the latter is
+140.625 L/min vs 266 geometric. This assumes all rated power for the
+pumps, no losses or auxiliaries. It is a feasibility bound. The 1,500 rpm
+case has no verified available-power curve. A direct speed source and
+no shared shaft power controller explain why displacement calibration
+alone fails. Retain both MAT files locally and request measured P–Q,
+speed droop and two-pump torque regulation before fitting the plant.

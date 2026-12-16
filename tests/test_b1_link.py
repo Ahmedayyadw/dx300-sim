@@ -79,3 +79,20 @@ def test_newton_euler_about_boom_pivot():
     bias = np.array([(D.h(q, w, p["P"]) + D.G(q, p["P"]))[1] for q, w in zip(x[:, :4], v)])
     expected = np.sum((m[1:] + m[:-1]) * np.diff(v, axis=0) / 2) + np.trapezoid(bias, t)
     assert impulse(x, t, p, 510) == pytest.approx(expected, rel=1e-11)
+
+
+def test_matrix_pairing_and_control_replay():
+    import csv
+
+    with open("rl/j1_matrix.csv") as f:
+        records = list(csv.DictReader(f))
+    keys = ["controller", "move", "mode", "variant", "noise_sd", "lc_factor"]
+    assert len(records) == len({tuple(r[k] for k in keys) for r in records}) == 84
+    for row in records:
+        assert all(
+            np.isfinite(float(row[k]))
+            for k in ["tip_error_cm", "absolute_boom_work_kJ", "rms_estimate_error_kg"]
+        )
+        if row["mode"] == "raw" and float(row["noise_sd"]) == 0 and float(row["lc_factor"]) == 1:
+            assert abs(float(row["delta_historical_kJ"])) < 1e-6
+            assert abs(float(row["delta_historical_cm"])) < 1e-6
