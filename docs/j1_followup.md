@@ -155,3 +155,20 @@ case has no verified available-power curve. A direct speed source and
 no shared shaft power controller explain why displacement calibration
 alone fails. Retain both MAT files locally and request measured P–Q,
 speed droop and two-pump torque regulation before fitting the plant.
+
+### L27 software integration · a422cb9
+
+The residual Gymnasium candidate uses L24 reference and gains, L25
+soil, shared continuous digging and bounded boom action in the other
+phases. Its 26 observations include plant states, reference, progress and
+simulated payload. Action 0 preserves the PD command within directional
+limits. The experimental reward uses squared position and velocity errors
+and positive post-loss actuator power normalized by the historical L16
+reference. This prototype reward and the convergence check need review.
+No model trained. All 360 steps per soil completed with zero residual.
+Drive work was 507.453666, 441.675576 and 503.261017 kJ for clay, sand
+and gravel. Work and collected mass matched L26 PD within relative 1e−6.
+Run `python rl/27_j1_cycle.py -m soil=clay,sand,gravel`. The script
+constructs SAC and checks action shape, then tests deterministic baseline
+equivalence. Raw cycle.csv files stay in the three run directories.
+L27 requires three converged seeds. No L28 comparison can yet be claimed.
