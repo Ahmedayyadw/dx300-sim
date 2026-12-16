@@ -101,7 +101,15 @@ class CycleEnv(gym.Env):
             raise RuntimeError(sol.message)
         X = np.vstack([self.x, sol.y.T])
         power = []
+        peak = 0.0
         for s, x in zip(t, X):
+            if "peak_deg" in self.cfg:
+                lower, upper = F.relief_limits(x[:4], p)
+                link = F.spring_torque(*x.reshape(4, 4), p)
+                ratios = link / np.where(link >= 0, upper, lower)
+                if not np.isfinite(ratios).all():
+                    raise RuntimeError("Singular cylinder leverage")
+                peak = max(peak, float(ratios.max()))
             tau = F.actuator_torque(s, x, p)
             if p["boom_losses"]:
                 tau[1] -= F.boom_losses(x[:4], x[13], p)
@@ -124,4 +132,6 @@ class CycleEnv(gym.Env):
             collected_kg=self.soil.m_s,
             boom_error_rad=err,
         )
+        if "peak_deg" in self.cfg:
+            info["pressure_ratio"] = peak
         return self.obs(), float(reward), self.i == self.n, False, info
