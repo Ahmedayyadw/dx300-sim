@@ -1,12 +1,19 @@
 # Changelog
 
-## 16 Dec 2026 engineering review
-
-[PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) is a draft. Hold merge for engineering review and explicit approval. Lab 28 adds a paired-period soil grid. Moving-arm force agreement remains open.
-
 Newest first. Older history: `git log` and the lab tables in README.md.
 
 ## Unreleased (`feat/b1-lqr-adrc`)
+
+### 16 Dec 2026 • Engineering review
+
+- Converted existing PR #41 to draft. No merge. Updated README, review and handover.
+- Corrected the Lab 22 actuator balance and regenerated its CSV and PNG. The prior
+  126.5% clay arm estimate becomes 59.0%. Closed-loop soil dynamics are unchanged.
+- Added signed-pressure, scenario, LQR and work checks. Python suite reached 117 passes.
+- Added the Lab 28 paired-period sweep, refinement, two clean runlog records and
+  vector/raster figures. The coarse-period force peaks are sensitive to sampling.
+- Replayed 3D-4 locally, seeded the assembly and retained separate direct and
+  offline preview results. Only the preview passes the provisional screen.
 
 ### 16 Dec 2026, Claude (handover session)
 - Merged `master` into the branch (README full-arm rewrite, PR #39); no conflicts; 103 tests pass.
