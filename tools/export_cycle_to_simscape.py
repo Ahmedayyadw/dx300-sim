@@ -11,18 +11,29 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 from dx300sim import flex8dof as F
 
 CLOSED = dict(boom=1.9251, stick=3.1596, bucket=2.0410)          # m, identified (see docstring)
+# With dx300_set_pins.m the Simscape joints sit on the DX300 v3 pins in the pin-sheet pose, so the
+# extension reference is the pin distance in that pose (computed below): use --dx300
+DX300_GEOM = '--dx300' in sys.argv
 STROKE_MODEL = dict(boom=1.450, stick=1.500, bucket=1.000)        # m, strokes set in Excavator_Init_Params.m
 V3 = dict(B2=(1.8050, 4.1269), B3=(5.7103, 3.2293), C1=(5.6642, 4.2641), C2=(6.4528, 3.6418),
           C3=(7.3197, 1.4978), C4=(7.6780, 0.8338), E1=(8.1048, 1.9439), D1=(8.2290, 1.2392))
 
 
 def main(tag):
-    z = np.load(os.path.join(ROOT, "rl", f"25_cycle_{tag}.npz"))
+    src = f"3d4_{tag}.npz" if tag.startswith("py_") else f"25_cycle_{tag}.npz"
+    z = np.load(os.path.join(ROOT, "rl", src))
     p = F.params(bucket_L=1.802); p['pins_ab'] = dict(p['pins_ab'], **V3)
+    closed = dict(CLOSED)
+    if DX300_GEOM:
+        A2 = np.array([0.571, 0.005]); B1 = np.array([1.8461, 2.7558]); g = {k: np.array(v) for k, v in V3.items()}
+        closed = dict(boom=float(np.linalg.norm(B1 - A2)), stick=float(np.linalg.norm(g['C1'] - g['B2'])),
+                      bucket=F.bucket_cyl(p['pins_ab']['q4_ref'], p)[0])
+        print("assembly-pose lengths (DX300 geometry):", {k: round(v, 4) for k, v in closed.items()})
+        STROKE_MODEL.update(boom=9.0, stick=9.0, bucket=9.0)   # no joint limits in the slide joints
     t, q = z['t'], z['q']
-    ext = dict(boom=np.array([F.boom_cyl(a, p)[0] for a in q[:, 1]]) - CLOSED['boom'],
-               stick=np.array([F.arm_cyl(a, p)[0] for a in q[:, 2]]) - CLOSED['stick'],
-               bucket=np.array([F.bucket_cyl(a, p)[0] for a in q[:, 3]]) - CLOSED['bucket'])
+    ext = dict(boom=np.array([F.boom_cyl(a, p)[0] for a in q[:, 1]]) - closed['boom'],
+               stick=np.array([F.arm_cyl(a, p)[0] for a in q[:, 2]]) - closed['stick'],
+               bucket=np.array([F.bucket_cyl(a, p)[0] for a in q[:, 3]]) - closed['bucket'])
     for k, v in ext.items():
         over = v.max() - STROKE_MODEL[k]
         if 0 < over < 0.010:   # within the 8 mm boom calibration error: clip 1 mm inside the end stop
@@ -30,7 +41,7 @@ def main(tag):
             ext[k] = v = np.minimum(v, STROKE_MODEL[k] - 0.001)
         flag = "OK" if (v.min() >= 0 and v.max() <= STROKE_MODEL[k]) else "OUTSIDE model stroke"
         print(f"{k:6s} extension {v.min()*1e3:7.1f} .. {v.max()*1e3:7.1f} mm (stroke {STROKE_MODEL[k]*1e3:.0f}) {flag}")
-    out = os.path.join(ROOT, "rl", f"3d4_cycle_{tag}.csv")
+    out = os.path.join(ROOT, "rl", f"3d4_cycle_{tag}{'_dx300geom' if DX300_GEOM else ''}.csv")
     with open(out, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["t", "swing_deg", "boom_ext_mm", "stick_ext_mm", "bucket_ext_mm",
@@ -42,4 +53,4 @@ def main(tag):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "none")
+    main(next((a for a in sys.argv[1:] if not a.startswith("--")), "none"))
