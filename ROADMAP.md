@@ -1,5 +1,9 @@
 # Roadmap
 
+## 16 Dec 2026 engineering review
+
+[PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) is a draft. Hold merge for engineering review and explicit approval. Lab 28 adds a paired-period soil grid. Moving-arm force agreement remains open.
+
 Target: J1 journal paper (IJASTECH, Q3 first; Q1 later), push by end of Dec 2026, advisor Dr. Can Gökçe.
 Then papers for the Okan conferences (CAVC 2027, 2–4 Jun; ICVES 2027, deadline 18 Mar 2027).
 Thesis digital twin: full arm (this repo) → electromechanical system and powertrain → electrical system and batteries.

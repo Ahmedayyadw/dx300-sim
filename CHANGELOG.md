@@ -1,5 +1,9 @@
 # Changelog
 
+## 16 Dec 2026 engineering review
+
+[PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) is a draft. Hold merge for engineering review and explicit approval. Lab 28 adds a paired-period soil grid. Moving-arm force agreement remains open.
+
 Newest first. Older history: `git log` and the lab tables in README.md.
 
 ## Unreleased (`feat/b1-lqr-adrc`)

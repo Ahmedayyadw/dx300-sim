@@ -102,8 +102,8 @@ class SoilContact:
     falls back to the reference tip velocity when the bucket is stalled, so the resistance never pushes the
     bucket backwards (it only opposes the commanded digging motion)."""
 
-    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M):
-        self.key, self.soil, self.width = soil_key, S.SOILS[soil_key], width
+    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M, *, soil=None):
+        self.key, self.soil, self.width = soil_key, soil or S.SOILS[soil_key], width
         self.al, self.dp, self.P = fee_table(self.soil, width)
         self.z_surf = None; self.V = 0.0; self.v_prev = None; self.log = []
 

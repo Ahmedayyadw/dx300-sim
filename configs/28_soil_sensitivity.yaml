@@ -1,0 +1,18 @@
+# Lab 28 inherits all cycle, controller and plant settings from Lab 24.
+defaults:
+  - 24_flex8dof_cycle_fast
+  - _self_
+
+name: 28_soil_sensitivity
+seed: 0
+out_prefix: rl/28_soil_sensitivity
+workers: 5
+base_soil: clay         # fixed density, delta and tooth stress
+cohesion_kPa: [0, 10, 20, 30]
+friction_deg: [20, 25, 30, 35, 40]
+adhesion_kPa: 0         # independent of cohesion
+include_reference: true # original clay, including adhesion
+periods_s: [0.05, 0.025]
+sim:
+  fine: 0.005
+  pin_every: 1
