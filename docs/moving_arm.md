@@ -1,9 +1,11 @@
 # 3D-4 • Moving-arm Simscape comparison
 
-**Decision** — Hold the unshifted comparison open. The offline prescribed-motion
-replay passes after explicit assembly initialization, settling and a known input
-preview. This checks mechanical agreement on one trajectory. It does not validate
-a causal hydraulic system, field tracking, payload dynamics or soil contact.
+**Decision** — The [unshifted timing tests](#unshifted-timing-tests) isolate
+startup and filter lag on the unloaded mechanism. The original seeded replay
+fails. A stationary lead-in and shorter converter filters allow a comparison
+without preview. The [J1 3D-4 acceptance check](j1_plan_v3_audit.md) remains
+open until the loaded L25 cycle, force agreement and energy are demonstrated.
+The following original and preview cases remain available for diagnosis.
 
 ## Reproduce from the repository root
 
@@ -115,6 +117,123 @@ constant. After examining the unshifted mismatch we tested a separate offline
 diagnostic. A one-second lead-in allows settling. Commands begin at 0.9 s to
 anticipate the approximate 2 × 50 ms low-frequency delay. The score uses 1.0–15.9 s
 including both endpoints. No fitted lag, force rescaling or trimming inside that
-window. Settling and preview changed together, so the individual effects remain
-unresolved. A causal test needs a consistent actuator and sensor model plus
-independent trajectories. Repeat with payload and soil only after resolving that gap.
+window. That experiment changed settling and preview together.
+The separate cases below remove preview entirely.
+
+## Unshifted timing tests
+
+Executed locally on the same R2026b installation. Run from the repository root
+in a clean checkout with the committed seeded CSV. Use the seeded command above
+if it needs regeneration. In a fresh MATLAB session run
+
+```matlab
+set(groot,'defaultFigureVisible','off')
+prj = openProject(fullfile(pwd,'matlab','excavator3d','dx300_excavator','Excavator_Simscape.prj'));
+previewReplay = false;
+for testName = ["hold","fast","refined","halfstep"]
+    timingCase = char(testName);
+    dx300_review_motion
+    bdclose('Excavator_Motion')
+end
+close(prj)
+```
+
+For a single run set `timingCase` to one of the four names and omit the loop.
+The local runs used one batch for hold and fast, then fresh batches for each
+step check. The hold and fast cases used `dd3b11e`, refined used `ee28ff5` and
+halfstep used `93dd0ef`. The script checks the baseline order and time constant
+on all four converters, changes settings in memory, and automatically exports
+`rl/3d4_simscape_review_<case>.csv`. It rejects preview for every timing case.
+Save these files before another run. Generate the comparisons with
+
+```bash
+source .venv/bin/activate
+python tools/motion_timing.py
+python -m pytest -q tests/test_motion_timing.py
+```
+
+The [reporter](../tools/motion_timing.py) produces [metrics](../rl/3d4_timing_metrics.csv),
+four force and travel plots, and the [sampling table](../rl/3d4_sampling.csv)
+and figure. It reports all passes and failures. A successful report generation
+does not imply every case passed. All three screen conditions above apply to
+each axis separately.
+
+### Separating causes
+
+1. **Startup.** The mechanism starts at the commanded extension with a nonzero
+   Python gravity load, while the exported Simscape boom reaction starts near
+   zero. Hold that same position for 1 s before command onset. End with 0.1 s
+   at the last position. Compare each of the 1,491 Python samples at exactly
+   its elapsed time from onset, including 0 and 14.90 s. This is a prescribed
+   hold outside the test interval. No command advance, fitted delay, force
+   scaling adjustment or trimming of the path.
+2. **Motion filter.** The independent prediction uses two first-order lags in
+   series, H(s) = 1/(1 + τs)², initially at rest, with linearly interpolated
+   extensions. At low frequency the lag is about 2τ. With RMS extension speeds
+   of 159, 143 and 153 mm/s, τ = 50 ms predicts roughly 16, 14 and 15 mm
+   travel error. A 5 ms stage gives a predicted 1.4–1.6 mm, inside the provisional
+   2 mm screen. This is a replay parameter choice, not an identified valve
+   constant. The independent prediction never replaces the input in scoring.
+3. **Resolution.** Compare the 5 ms case at the model's normal settings and
+   with maximum solver steps of 1 and 0.5 ms. The command interval stays at
+   10 ms. Smaller steps can reveal load changes between command samples.
+
+### Outcomes
+
+Triples are boom pair, arm, bucket. The pass column covers only the unloaded
+screen. Follow the case links for raw exports and the plot links for residuals.
+
+| Case | Travel RMSE (mm) | Signed force NRMSE (%) | Minimum r | All pass |
+|---|---|---|---:|---|
+| [Seeded](../rl/3d4_simscape_review_seeded.csv), no hold, τ 50 ms | 15.856 / 14.261 / 15.211 | 15.24 / 13.91 / 10.62 | 0.7282 | No |
+| [Hold](../rl/3d4_simscape_review_hold.csv), τ 50 ms · [plot](../rl/3d4_hold.png) | 15.856 / 14.258 / 15.206 | 4.33 / 9.87 / 9.36 | 0.9607 | No |
+| [Fast](../rl/3d4_simscape_review_fast.csv), τ 5 ms · [plot](../rl/3d4_fast.png) | 1.589 / 1.432 / 1.526 | 1.63 / 3.04 / 2.83 | 0.9949 | Yes |
+| [Refined](../rl/3d4_simscape_review_refined.csv), ≤1 ms · [plot](../rl/3d4_refined.png) | 1.589 / 1.431 / 1.525 | 3.72 / 5.90 / 5.66 | 0.9783 | Yes |
+| [Half step](../rl/3d4_simscape_review_halfstep.csv), ≤0.5 ms · [plot](../rl/3d4_halfstep.png) | 1.589 / 1.431 / 1.525 | 3.73 / 5.91 / 5.67 | 0.9782 | Yes |
+
+Holding the start reduces the initial force mismatch. It leaves arm travel
+RMSE near 14.26 mm. The independently filtered command predicts that held
+arm trace within 0.0025 mm RMS. Shortening the filter reduces travel error
+by approximately a factor of ten. With that shorter filter, changing the
+solver limit from 1 ms to 0.5 ms changes force NRMSE by less than 0.014
+percentage points on every axis. The default solver result is more optimistic.
+
+### What the 100 Hz comparison misses
+
+![Same-time sampling sensitivity for 5 ms filters](../rl/3d4_sampling.png)
+
+[Vector figure](../rl/3d4_sampling.pdf). Each point compares both interpolated
+signals at the **same** time in each of 1,490 intervals. The final endpoint is
+excluded from this diagnostic so each phase has equal weight. The screen above
+still includes it. Arm force error varies from 1.88% to 5.92% with sampling
+phase in the half-step run. The worst occurs at command knots. This pattern
+is consistent with acceleration sensitivity at slope changes in a piecewise
+linear position command. It does not identify a physical hydraulic delay.
+
+The supplemental time-integrated force error uses the union of both time
+grids. For a linear segment of length Δt with endpoint values a and b, the
+integral of its square is Δt(a² + ab + b²)/3. Taking the square root of the
+ratio for force difference and reference gives 1.95%, 3.30% and 3.16% for
+the half-step run. This includes intersample variation in the Simscape log.
+Python force values between knots are still interpolated. The logged boom
+absolute peak was 358.14 kN versus 321.44 kN on the command grid. A passing
+RMS screen cannot establish peak-load accuracy.
+
+### Unloaded work diagnostic
+
+Sum midpoint force (kN) times displacement increment (mm) divided by 1,000
+on the common 100 Hz grid. Split positive increments and negative magnitudes
+before summing. Each model uses its own displacement and signed force.
+
+| Axis | Python positive / negative (kJ) | Simscape half-step positive / negative (kJ) |
+|---|---:|---:|
+| Boom pair | 179.964 / 225.098 | 181.843 / 227.494 |
+| Arm | 33.320 / 4.329 | 33.630 / 4.605 |
+| Bucket | 7.989 / 0.730 | 8.093 / 0.855 |
+
+These values describe cylinder work in an imposed motion. They exclude pump
+input, swing, pickup and dump, soil forces and conversion losses. They cannot
+close the L25 energy balance or validate energy recovery. Keep the original
+filters in the saved model. Before reporting workbook 3D-4, verify the active
+hydraulics and equivalent applied wrench in 3D-2/3, then compare the same
+loaded L25 cycle with consistent mass, swing, time origin and work boundary.
