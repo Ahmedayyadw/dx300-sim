@@ -1,6 +1,6 @@
 # J1 Labs Plan v3 • 15 December 2026
 
-[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm force failed at 13.39%.
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 
 The original workbook controls scope, dependencies and acceptance checks.
 The [audit of all 39 entries](docs/j1_plan_v3_audit.md) records the implementation,
@@ -9,14 +9,16 @@ are the workbook targets. A date alone never establishes completion.
 
 ## Current position
 
-- **Next lab — FIX-2.** Recheck L21 and DC4 with 275 bar and 269.7 bar
-  swing relief. CHK-1 is also due on 16 December. Verify the soil coefficients
-  and failure-angle search against the original equations.
-- **Main cycle — L25.** L24 meets its simulated timing screen. L25 still needs
-  an independent energy balance within 1%. Existing L26 work is provisional.
-- **Simscape — 3D-4 investigation.** The [unloaded replay](docs/moving_arm.md)
-  isolates timing. Retain the 3D-1 to 3D-3 commissioning requirements and
-  compare loaded cylinder forces and energy on the same L25 cycle.
+- **Next lab — L26 verification.** Close the B1 pressure and saturation
+  review before accepting controller rankings. L25 passed the reduced mechanical
+  ledger. Full-cycle SAC and L28 are outstanding. Confirm convergence criteria
+  and training resources before beginning the three seeds.
+- **Parallel evidence gaps.** FIX-2 retained both settings. CHK-1 still needs
+  the original numbered primary equations. Complete L23 and TIP-1 only with
+  a matched configuration and verified masses.
+- **Simscape.** Lift ran. The sand force replay passed only with a prescribed
+  inertial wrench. Verify the applied wrench, actual pin reactions, swing inertia
+  and coupled energy before a stronger 3D-4 claim.
 - **Decisions.** DEC-1 remains open. Confirm the venue with Dr. Can.
   EXT-1 awaits verified dealer data. Retain both original and replacement
   RT-1 results until the paper cohort is decided.

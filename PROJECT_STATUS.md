@@ -1,6 +1,6 @@
 # Project status • 16 December 2026
 
-[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm force failed at 13.39%.
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 
 [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41) remains a draft
 from `feat/b1-lqr-adrc` to `master`. Do not merge without explicit approval.
@@ -11,15 +11,15 @@ completion labels. See the [roadmap](ROADMAP.md) for dependencies.
 |---|---|---|
 | L15–20, RT-1 | Original and replacement SAC/BC cohorts, four retrains evaluated | Select cohort, verify paired pump accounting. Plain retrained seeds changed materially. |
 | B1, R1 | [Signed pressure audit](docs/engineering_review.md) and four payload cases | Uncapped excursions, capped values enforced by construction. Common robustness protocol missing. |
-| L21, DC-1, L22–24 | Phase CSVs, atlas, corrected soil torque sign, six dimensions and 18.02 s cycle | FIX-2 swing units next, CHK-1 sources, L23 remaining dimensions, TIP-1 and dealer inputs. |
-| L25–26 | Soil, pins and cycle comparisons available | L25 ≤1% energy balance unproven. L26 provisional. CT-1 optional. |
+| L21, DC-1, L22–24 | Phase CSVs, atlas, corrected soil torque sign, six dimensions and 18.02 s cycle | Confirm the actual swing valve specification, CHK-1 sources, L23 remaining dimensions, TIP-1 and dealer inputs. |
+| L25–26 | Soil, pins and cycle comparisons available | L25 mechanical residual below 1%. L26 provisional. CT-1 optional. |
 | L27–28 | No verified cycle SAC or common benchmark | Require L25, three converged seeds and matched controllers. Repository 27 and 28 have different meanings. |
-| 3D-1–5 | [MATLAB timing comparison](docs/moving_arm.md) and earlier sand dig export | Lift, hydraulic settings and applied wrench checks remain. Full loaded force and energy comparison outstanding. |
+| 3D-1–5 | [MATLAB timing comparison](docs/moving_arm.md) and loaded sand replay | Lift executed. Verify applied wrench and dynamic pin loads. Complete plant and imposed motion have different inputs. |
 | Writing | Limits and [model plan](docs/j1_model_and_limits_plan.md) available | DEC-1 unresolved. No evidence of full manuscript approval or submission. |
 
 ## Verification boundary
 
-Python 3.12.3 reported 117 passed after repository recovery and 123 passed
+Python 3.12.3 reported 117 passed after repository recovery and 132 passed
 after timing tests, with four existing Gymnasium warnings. MATLAB R2026b
 Update 3 executed the moving-arm cases locally. The [soil sweep](docs/soil_sensitivity.md)
 remains a sensitivity study. No field validation of loads, energy or pressures.

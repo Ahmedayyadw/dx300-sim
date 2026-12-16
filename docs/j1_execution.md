@@ -148,3 +148,123 @@ moment and payload gravity through dump. Positive cylinder work in Python
 vs Simscape is 269.15/271.43, 88.38/88.93 and 36.34/36.48 kJ.
 Arm force NRMSE **fails**, 13.39% versus 10%, even though extension is
 within 2 mm. Boom and bucket reach 4.23% and 9.31%. Preserve this failure.
+
+## 3D-4 — Inertia sensitivity and scope of agreement
+
+The separate [six-component variant](../rl/j1_inertia.pdf) 1cc39f7
+adds a prescribed reaction to the loaded attachment. At the nominal
+bucket COM, use −m(a + g e_z) for the payload and −mL²(n × n̈)/12
+for its rotational reaction, with unit link direction n. Differentiate
+the stored 10 ms Python positions twice by finite differences. Use the
+instantaneous simulated mass, without modelling impact or mass flux.
+Rotate the in-plane held cutting force and transferred moment into world
+coordinates as the chassis swings. The CAD radial direction is
+(−sin ψ, cos ψ, 0). A lumped payload sharing the bucket's COM and
+slender inertia is an assumption inherited from Python. This is an
+offline consistency test. It uses future samples for acceleration and
+does not advance the commands. It cannot independently predict loads.
+
+| Sand cycle | Travel RMS mm | Speed RMS mm/s | Force NRMSE % | Correlation | Positive cylinder work kJ, Python / replay |
+|---|---:|---:|---:|---:|---:|
+| Boom pair | 1.169 | 1.058 | 2.31 | 0.9963 | 269.15 / 270.20 |
+| Arm | 1.307 | 2.612 | 5.32 | 0.9985 | 88.38 / 87.96 |
+| Bucket | 1.391 | 2.391 | 3.76 | 0.9991 | 36.34 / 36.14 |
+
+[Full metrics](../rl/j1_inertia_parity.csv). Same 10% force, 2 mm travel
+and 0.95 correlation screens as before. All pass **on this imposed sand
+trajectory only**. Arm RMS during lift/swing fell from 5.39 to 0.41 kN
+and dump from 9.04 to 1.71 kN ([first](../rl/j1_sand_phases.csv),
+[second](../rl/j1_inertia_phases.csv)). Frame handling and wrench sampling
+also changed, so the improvement cannot be assigned exclusively to inertia.
+Neither case demonstrates a loaded hydraulic tracking loop. Independent
+wrench sensing, cross-model dynamic pin reactions and hydraulic energy
+closure remain outstanding. Do not use this screen for structural sign-off.
+
+[Inverse stroke check](../rl/j1_geometry.csv) inverts V3 lengths on the
+monotonic sampled branch with a 1° guard, then applies the Python forward
+kinematics to the reconstructed coordinates. The same imposed motion yields
+identical positions with both loads. Joint RMS differences in swing, boom,
+arm and bucket are 0.143°, 0.084°, 0.074° and 0.137°. Resulting tip RMS
+differences are 23.51 mm and 24.73 mm/s. Velocities use differences of
+common-grid samples. These are reconstructions, not independent encoders.
+The kinematic branch shares the input geometry. The initial tooth height
+defines the flat ground datum. No deforming quarry mesh, surveyed grade
+or calibrated material is represented.
+
+### Reproduce the 3D and figure outputs
+
+Run after the L25 commands, using the [original environment](moving_arm.md).
+Each MATLAB batch uses a fresh project with no saved SLX changes.
+
+```bash
+python -m tools.j1_sand
+python -m tools.j1_inertia
+for task in j1_lift j1_sand_motion j1_inertia_motion j1_fluids
+do
+  matlab -batch "set(groot,'defaultFigureVisible','off'); prj=openProject(fullfile(pwd,'matlab','excavator3d','dx300_excavator','Excavator_Simscape.prj')); $task; bdclose('all'); close(prj)"
+done
+python -m tools.j1_report
+python -m tools.j1_geometry
+python -m tools.j1_channels
+python -m tools.j1_movie
+python -m pytest -q
+```
+
+The two new raw Simscape CSVs (38,202 rows each) stay local under
+`rl/j1_{sand,inertia}_motion.csv`. The 2.5 ms clay trace, load commands,
+MAT backup and animation are local under `runs/`. Keep the original
+`25_cycle_sand_stiffdig.npz` and `3d4_cycle_sand_stiffdig_dx300geom.csv`.
+Do not regenerate historical artifacts in the recovered checkout.
+
+### Mechanical and CAD inventory
+
+The adapted project contains 13 SLX, 23 STEP and 24 SLDPRT files.
+`dx300_set_pins` maps V3 geometry to the assembly frames, rotates slide
+axes and places COMs. All four logged slide-axis dot products have
+magnitude 1.0000 to displayed precision. The pinned bucket linkage uses
+estimated geometry. The Python Design A and V3 pin sets differ, especially
+the arm tip and linkage. Do not combine cylinder travel offsets across them.
+Boom, stick and bucket use 2,330/1,050/1,120 kg and COM distances
+2.90/1.30/0.70 m. Auxiliary links are mass-scaled and chassis and base
+retain CAD properties. Base locking uses stiff spring supports. Swing
+motion is imposed in the replay. Matching the Python 60,000 kg m²
+upper-body estimate, undercarriage contact, full-machine COM and front/side
+tipping requires configuration-specific component masses, support geometry
+and matching lift charts. TIP-1 remains open. The six-dimension L23
+comparison and swept cycle trajectory do not constitute a 12-dimension
+workspace validation.
+
+## 3D-5, energy management and monitoring
+
+[Frame](../rl/j1_cycle.png) from `runs/j1_cycle.gif`, 180 frames at 10 Hz.
+Orthographic projection of Python clay motion with schematic cylinders,
+tip trace, swing, carried mass, load and power readouts. It reuses the four
+actual phases. Dig includes filling and the return includes repositioning.
+No extra approach segment or new trajectory was fabricated. Pin drawing
+uses the Python linkage schematic. The energy indicator is a 50 ms
+right-endpoint estimate. Use the fine ledger for publication.
+
+[Channels](../rl/j1_virtual.csv) and [figure](../rl/j1_clay.pdf) use 360
+endpoints at 20 Hz. Load and mass refer to the just-finished held interval.
+A/B3/C4 are planar reactions with the soil force. For pressure in bar and
+loaded-side swept flow in L/min, |p|Q/600 equals joint kW. Q uses the area
+selected by load direction and is positive into the loaded chamber.
+Swing uses geared motor displacement. This identity was checked at each
+endpoint. These channels exclude makeup, leakage and pump sharing.
+`j1_channels.quality` checks clock consistency and nonfinite channels.
+A unit test injects a dropout on a copy of the synthetic boom signal.
+The existing `ml/01_fault_iforest.py` uses generated pressure cycles.
+No leak detection rate, remaining life or experimental accuracy follows.
+Require synchronized measured chamber pairs, calibrated flow, shaft speed
+and torque, temperature, known fault events and unseen operating cycles
+before developing a field detector.
+
+[Clay link work](../rl/j1_link_work.csv) at 2.5 ms shows 274.183 kJ
+negative including 229.873 boom and 40.077 swing. Only 63.786 kJ coincides
+with positive demand in the ideal lossless calculation
+∫min(ΣP⁺, ΣP⁻)dt. Individual axis overlaps share demand and cannot be
+summed. These are mechanical bounds. There is no verified diesel fuel map,
+motor/inverter efficiency map, battery pack or SOC trajectory here.
+Options outside J1 are direct hydraulic reuse, storage-assisted boom
+recovery or electric swing. Architecture selection needs authorization
+and component measurements. No fuel saving or efficiency claim.

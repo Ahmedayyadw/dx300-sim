@@ -7,7 +7,10 @@ and field validation of pressures, loads and energy remains open.
 [J1 Plan v3 and evidence for every lab](docs/j1_plan_v3_audit.md) · [Engineering review](docs/engineering_review.md) · [3D-4 MATLAB commands and results](docs/moving_arm.md) · [Soil sensitivity](docs/soil_sensitivity.md)
 
 **J1 status, 16 December 2026.** L24 meets its simulated timing target.
-L25 still needs a 1% energy balance. The repository's “Lab 27” digging mode
+[L25 mechanical balance](docs/j1_execution.md) met the 1% numerical screen.
+The sand arm force check failed with payload weight alone (13.39%) and passed
+with a prescribed inertial wrench (5.32%). See the [loaded comparison](rl/j1_inertia.pdf)
+and [simulated clay cycle](rl/j1_cycle.png). The repository's “Lab 27” digging mode
 extends L26, and its “Lab 28” soil sweep supports the soil analysis.
 The original J1 L27 full-cycle SAC and L28 common benchmark remain open.
 
@@ -240,7 +243,7 @@ A one-second stationary lead-in and two 5 ms input filter stages reduce
 the arm errors to 1.431 mm and 5.91% at a 0.5 ms maximum solver step,
 without preview. All three axes pass this unloaded screen. The [sampling
 check](rl/3d4_sampling.pdf) shows why the same conclusion cannot be applied
-to peaks. The loaded L25 comparison and physical validation remain open.
+to peaks. The loaded comparison uses imposed motion and shared forces. Physical validation remains open.
 
 ## Archive: boom-only study (Labs 03–13)
 

@@ -110,9 +110,11 @@ def clay():
     save(fig, "clay")
 
 
-def sand():
+def sand(name="sand"):
     py = load("rl/3d4_cycle_sand_stiffdig_dx300geom.csv")
-    ss = load("rl/j1_sand_motion.csv")
+    ss = load(f"rl/j1_{name}_motion.csv")
+    phases = []
+    _, ref, _, sim = setup("24_flex8dof_cycle_fast", 275)
     t = py["t"]
     q = t + 1
     assert ss["t"][0] == 0 and ss["t"][-1] >= q[-1]
@@ -125,6 +127,20 @@ def sand():
         f = force_kN(py["py_p_" + axis + "_bar"], i)
         raw = ss[key + "_F_N"] * (2 if i == 0 else 1) / 1000
         g = np.interp(q, ss["t"], raw)
+        steps = np.floor(t / sim.dt + 1e-8) * sim.dt
+        labels = np.array([ref.segment_at(time + 1e-9)["name"] for time in steps])
+        for segment in ref.segments:
+            mask = labels == segment["name"]
+            error = g - f
+            phases.append(
+                dict(
+                    axis=axis,
+                    phase=segment["name"],
+                    n=int(sum(mask)),
+                    rms_kN=np.sqrt(np.mean(error[mask] ** 2)),
+                    share_pct=100 * np.sum(error[mask] ** 2) / np.sum(error**2),
+                )
+            )
         a, b = cylinder_work(x, f)
         c, d = cylinder_work(y, g)
         rows.append(
@@ -150,8 +166,9 @@ def sand():
     axes[0, 1].set_title("Travel difference")
     for ax in axes[-1]:
         ax.set_xlabel("Time (s)")
-    write("sand_parity", rows)
-    save(fig, "sand")
+    write(name + "_parity", rows)
+    write(name + "_phases", phases)
+    save(fig, name)
 
 
 def review():
@@ -190,3 +207,4 @@ if __name__ == "__main__":
     review()
     clay()
     sand()
+    sand("inertia")

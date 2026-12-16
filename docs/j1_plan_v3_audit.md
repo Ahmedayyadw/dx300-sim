@@ -8,7 +8,15 @@ Excel stores A2 as 1 December 2026. W-2 and SUB refer to this decision as
 feature branch at `d7c34ed` plus the [motion investigation](moving_arm.md).
 Recovered local artifacts are identified separately.
 
-## Where we are
+## Subsequent results
+
+The table below preserves the initial audit at eac7c48. For current status
+use the [execution record](j1_execution.md) and [roadmap](../ROADMAP.md).
+FIX-2 ran in both codes. CHK-1 has an independent force check and an open
+citation requirement. L25 met the mechanical energy criterion. Lift ran.
+Loaded 3D-4 passed for a prescribed inertial wrench only. L26 verification is next.
+
+## Position at initial audit
 
 **L24 meets the simulated timing target. L25 is the first open acceptance check
 on the L24 → L25 → L26/L27 → L28 path.** There is no independent demonstration

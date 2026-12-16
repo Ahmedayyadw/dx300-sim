@@ -69,3 +69,42 @@ def test_inertia_replay():
     assert np.isfinite(a).all()
     assert np.all(a[-1, 1:] == 0)
     assert np.max(abs(a[:, 1])) > 0
+
+
+def test_animation_rotates_about_vertical_axis():
+    import numpy as np
+
+    from dx300sim.flex8dof import tip
+    from tools.j1_checks import setup
+    from tools.j1_movie import positions
+
+    p, *_ = setup("24_flex8dof_cycle_fast", 275)
+    q = p["q0"].copy()
+    q[0] = np.pi / 2
+    r, z = tip(q, p)
+    np.testing.assert_allclose(positions(q, p)["tip"], [0, r, z], atol=1e-9)
+
+
+def test_stroke_inverse_rejects_out_of_range():
+    import numpy as np
+
+    from tools.j1_geometry import invert
+
+    np.testing.assert_allclose(invert(lambda x: -2 * x, [0, 1], [-1.5, -0.5]), [0.75, 0.25])
+    with pytest.raises(ValueError):
+        invert(lambda x: x, [0, 1], [1.2])
+
+
+def test_dropout_is_isolated_and_flagged():
+    import numpy as np
+
+    from tools.j1_channels import dropout, quality
+
+    raw = np.genfromtxt("rl/j1_virtual.csv", names=True, delimiter=",", encoding="utf8", dtype=None)
+    altered = dropout(raw, "boom_bar", 3)
+    assert np.isfinite(raw["boom_bar"]).all()
+    assert quality(raw, 0.05) == []
+    assert quality(altered, 0.05) == [(3, "boom_bar")]
+    altered["t_s"][3] = altered["t_s"][2]
+    with pytest.raises(ValueError):
+        quality(altered, 0.05)

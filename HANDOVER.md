@@ -1,6 +1,6 @@
 # Handover • 16 December 2026
 
-[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm force failed at 13.39%.
+[Execution log](docs/j1_execution.md) • FIX-2 paired simulations complete. High-speed swing exceeds both settings. CHK-1 equilibrium checked, original sources pending. L25 mechanical balance passed. Lift ran. Sand arm NRMSE was 13.39% with weight only and 5.32% with a prescribed inertial wrench.
 
 Use the [original J1 Labs Plan v3 audit](docs/j1_plan_v3_audit.md) and
 [roadmap](ROADMAP.md). [PR #41](https://github.com/Ahmedayyadw/dx300-sim/pull/41)
@@ -28,12 +28,10 @@ must remain in draft. No merge without explicit approval.
 
 ## Next work within J1
 
-1. Run FIX-2, the paired swing settings on L21 and DC4. Resolve CHK-1 against
-   the primary sources. DEC-1 and the RT-1 cohort choice require author input.
-2. Demonstrate the L25 energy balance with the pickup and dump terms before
-   accepting L26 or starting J1 L27. Preserve original and replacement P1 tables.
-3. Follow the [3D-4 runbook](docs/moving_arm.md). Retain all failed cases.
-   The historical `motion_review.py` exits 1 for the seeded case by design.
-   Use `motion_timing.py` for separate unshifted comparisons.
-4. Complete the original Lift, hydraulic relief and soil wrench checks before
-   claiming full L25 parity. No solver result substitutes for field evidence.
+1. Read the [execution record](docs/j1_execution.md) for scripts, findings
+   and limits. Preserve both sand runs. They depend on stored Python inputs.
+2. Resolve B1 signal-path consistency before accepting L26. Keep common mass
+   and motion definitions for L27 and L28. Do not launch long training here.
+3. Obtain the CHK-1 primary texts and EXT-1 data. Confirm venue and paper cohort.
+4. Check active relief variants and measured loads. Do not infer fuel savings
+   or machine health from generated signals. Keep PR #41 in draft.
