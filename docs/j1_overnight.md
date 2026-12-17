@@ -122,3 +122,14 @@ to 1.242 mm but worsened arm correlation to 0.725 and bucket force NRMSE
 to 22.91%. Test interpolation separately at both settings, keeping all
 10 ms knots, solver maximum step and one-second lead. Do not pick a
 different filter by axis or compare a shifted series.
+
+### Recovery geometry and control checks
+
+All 1,801 sand commands match the pressure, timing, swing and v3
+assembly-relative cylinder export within CSV rounding. Independent body
+frame checks cover every clay sample. Both viewers preserve the 12 pin
+and tip locations to floating-point precision on shared q. The older
+MATLAB state integration and the independent sand mechanism are separate
+checks. The mechanism uses v3 pivots rather than the viewer's L25 mount
+vectors. Compare dense 2.5 ms again with MaxStep reduced independently
+from 0.5 to 0.25 ms. Keep all original screens.

@@ -1,4 +1,4 @@
-function fig=j1_playback(exportOnly,aligned)
+function [fig,xyz]=j1_playback(exportOnly,aligned)
 % Replay the saved L25 clay states without re-running the Lab 21 model.
 % j1_playback opens an interactive viewer. j1_playback(true) exports one frame.
 if nargin<1, exportOnly=false; end
