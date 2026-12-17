@@ -41,6 +41,16 @@ def inspect_sample(t, x, p):
     )
 
 
+def time_budget(t, flow, limit_lpm):
+    """Fixed actuator path only. Stretch overloaded intervals without speeding others."""
+    from tools.j1_duty import excess
+
+    if not np.isfinite(limit_lpm) or limit_lpm <= 0:
+        raise ValueError("Invalid flow ceiling")
+    extra_l = excess(t, flow, limit_lpm) / 60
+    return extra_l, extra_l * 60 / limit_lpm, max(1, max(flow) / limit_lpm)
+
+
 def screen(factor):
     c = config()
     c.rtol /= factor**2
@@ -64,8 +74,15 @@ def screen(factor):
         "peak_link_ratio",
         max(ratio),
     )
-    i = np.argmax(flow > 494)
-    if flow[i] > 494:
+    limit = env.base["Q"] * 60000
+    # Exact same boundary time on both sides of each hold.
+    times = np.linspace(0, env.i * env.dt, env.i * env.samples + 1)
+    index = np.arange(env.i)[:, None] * env.samples + np.arange(env.samples + 1)
+    grid = times[index].ravel()
+    np.testing.assert_allclose(t, grid, atol=1e-12, rtol=0)
+    print("excess_L, local_extra_s, uniform_stretch", time_budget(grid, flow, limit))
+    i = np.argmax(flow > limit)
+    if flow[i] > limit:
         print("first_shortfall", data[i])
     print(
         "grid_s",

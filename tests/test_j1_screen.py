@@ -30,3 +30,11 @@ def test_pooled_manifold_and_clip():
     x = np.r_[q, np.zeros(4), p["th0"], [0.4, 0.3, 0.25, 0.5]]
     flow, positive, manifold, clipped, ratio = inspect_sample(0, x, p)
     assert manifold >= positive > 0 and clipped and flow > 0 and ratio > 0
+
+
+def test_time_budget_crossings_and_boundary():
+    from tools.j1_screen import time_budget
+
+    # Triangular 60 L/min excess over 1s then a discontinuous command change
+    result = time_budget([0, 2, 2, 3], [0, 120, 60, 60], 60)
+    assert result == pytest.approx((0.5, 0.5, 2))
