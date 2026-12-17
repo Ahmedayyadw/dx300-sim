@@ -1,5 +1,22 @@
 # J1 Labs Plan v3 • Evidence audit, 16 December 2026
 
+## 17 December evidence update after 04aaec6
+
+[Methods, workbook and results](j1_evidence.md) · [Missing data in priority order](j1_missing.csv). This update supersedes the rows below for these tasks. Dependencies in the original plan are preserved.
+
+| Task | State | Evidence and remaining dependency |
+|---|---|---|
+| FIX-2 | Partial | LCA cracking and locked test distinguished. Verify installed valve conditions. |
+| L23 / EXT-1 | Failed range screen / open | L21 and DC-1 inform the comparison. A/B/C miss 2%. Need machine ID, pivots, bucket, closed lengths and independent force test. |
+| L25 / L26 | Partial | Existing mechanical checks stand. Hydraulic demo cannot stand in for loaded digging energy. Verify paired pump and soil inputs. |
+| L27 | Pilot only | Depends on L25. Confirm the plant before researcher training. No new runs. |
+| L28 | Blocked | L26 plus three converged L27 seeds and common pressure, work and pin metrics. |
+| 3D-1 / 3D-2 | Partial | Pin sheet audited. Full power and mode limits screened. Obtain drawings and measured P-Q maps. |
+| 3D-3 / 3D-4 | Partial | L25 and independent soil loads required. Refined fixed-load screens pass. Original failures retained. |
+| 3D viewer | Partial | 5403 common poses agree in both viewers. Physical mount validation open. |
+
+## Earlier audit
+
 [17 December recovery report](j1_recovery.md) · The updated matrix covers L23–28 and the 3D track. Original rows below are preserved as dated evidence.
 
 Source **J1 Labs Plan v3 (merged, target to decide) - 15 Dec 2026.xlsx**,

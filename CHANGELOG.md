@@ -1,5 +1,7 @@
 # Changelog
 
+[17 December evidence review](docs/j1_evidence.md) · Added the source register, stroke and v3 geometry checks, shared pump sensitivity, loader sampling analysis and versioned workbook. Baselines unchanged.
+
 [17 December recovery report](docs/j1_recovery.md) · Recovered all three L27 pilots, corrected secondary mount transforms, checked 12 nodes and isolated converter lag from interpolation in the original 3D-4 failures.
 
 [17 December morning report](docs/j1_morning.md) · Added a weighted B1 observer experiment, R1 policy and mass stresses, CT-1, L27 smoke checks, a direct CAD lift, four hydraulic duty cases, range checks and synchronized clay playback.
