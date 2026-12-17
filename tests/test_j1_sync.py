@@ -29,3 +29,15 @@ def test_assembly_and_pressure_round_trip():
     py["bucket_ext_mm"][200] += 0.01
     with pytest.raises(AssertionError):
         check_commands(py)
+
+
+def test_solver_pair_requires_identical_rows():
+    import pandas as pd
+
+    from tools.j1_refinement import delta
+
+    data = pd.read_csv("rl/j1_interpolation.csv")
+    case = data[(data.stage_ms == 2.5) & (data.spacing_ms == 1)]
+    assert delta(case, case.iloc[::-1]).filter(like="change_").eq(0).all().all()
+    with pytest.raises(ValueError):
+        delta(case, case.iloc[1:])
