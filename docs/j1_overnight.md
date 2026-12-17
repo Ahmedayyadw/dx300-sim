@@ -111,3 +111,14 @@ The GIF in runs/j1_aligned.gif contains 180 samples. No new SLX.
 No claim of physical discharge. At unchanged 10%, 2 mm and 0.95 screens,
 boom passed, arm failed correlation (0.9412), bucket failed travel
 (2.483 mm). The existing lift result is unaffected.
+
+## Recovery after 12135d9
+
+All three seed folders already held model, replay, progress and evaluation.
+No full runs launched. Recovered the completed 38,202-row fixed-mass
+2.5 ms run. The linear input response predicted the bucket mismatch within
+0.000008 mm RMS at 5 ms. Halving the stage constant reduced travel error
+to 1.242 mm but worsened arm correlation to 0.725 and bucket force NRMSE
+to 22.91%. Test interpolation separately at both settings, keeping all
+10 ms knots, solver maximum step and one-second lead. Do not pick a
+different filter by axis or compare a shifted series.
