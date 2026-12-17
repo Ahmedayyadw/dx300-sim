@@ -10,7 +10,7 @@ with the N factors of the failure wedge (McKyes, Soil Cutting and Tillage, 1985,
     N_q = (cot(alpha) + cot(beta)) / den
 alpha = rake angle of the blade from the horizontal, beta = angle of the failure plane, chosen as the
 one that MINIMISES P (the soil fails along the easiest plane). P acts at delta (soil-tool friction)
-from the blade normal: horizontal part H = P sin(alpha + delta), vertical part V = P cos(alpha + delta).
+from the blade normal. H and V include the additional tangential adhesion on the wetted blade.
 Units: SI (m, kg/m3, Pa, N).
 Sources: Reece 1964 (Proc. IMechE 179, "The fundamental equation of earth-moving mechanics");
 McKyes 1985 (Soil Cutting and Tillage, Elsevier); N_c and N_a checked against Eqs. (3)-(4) of
@@ -54,6 +54,12 @@ def n_factors(alpha, beta, phi, delta):
     return ((cot_a + cot_b)/2/den, (1 + cot_b*cot_bp)/den, (1 - cot_a*cot_bp)/den, (cot_a + cot_b)/den)
 
 
+def blade_components(P, a, de, depth, width, adhesion):
+    """Drag and downward force [N]. Face length d/sin(a), tangential unit (cos(a),-sin(a))."""
+    shear = adhesion * width * depth
+    return P*math.sin(a + de) + shear/math.tan(a), P*math.cos(a + de) - shear
+
+
 def fee_force(depth_m, alpha_deg, soil, width_m=BUCKET_WIDTH_M, surcharge_pa=0.0, n_beta=400):
     """Cutting force of the FEE. Returns dict P, H, V [N], beta_deg (critical failure angle) and the
     N factors at that angle. depth <= 0 gives zero force (bucket out of the soil)."""
@@ -79,4 +85,5 @@ def fee_force(depth_m, alpha_deg, soil, width_m=BUCKET_WIDTH_M, surcharge_pa=0.0
     if best is None or not np.isfinite(best[0]) or best[0] < 0:
         raise ValueError("No admissible nonnegative cutting force")
     P, b, N = best
-    return dict(P=P, H=P*math.sin(a + de), V=P*math.cos(a + de), beta_deg=math.degrees(b), N=N)
+    H, V = blade_components(P, a, de, depth_m, width_m, soil.ca)
+    return dict(P=P, H=H, V=V, beta_deg=math.degrees(b), N=N)

@@ -12,6 +12,7 @@ import numpy as np
 from dx300sim import flex8dof_dyn as fd
 from dx300sim import dx300_params as DP
 
+_SPLINES = {}
 _TABS = {}   # arm/bucket cylinder tables, built once per process (pins are constants)
 
 
@@ -66,7 +67,7 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
     # closed lengths unknown: the Design-A pose is taken as mid-stroke (as run_05), (PH)
     p['pins_ab']['L3_closed'] = arm_cyl(p['pins_ab']['q3_ref'], p)[0] - p['cyl'][1, 2]/2
     p['pins_ab']['L4_closed'] = bucket_cyl(p['pins_ab']['q4_ref'], p)[0] - p['cyl'][2, 2]/2
-    # lookup tables of length and moment arm over the reachable range (0.05 deg steps, built once), linear
+    # lookup tables of length and moment arm over the reachable range (0.05 deg steps, built once), cubic
     # interpolation at run time: same numbers to < 1e-6 relative, ~10x faster than solving the
     # four-bar linkage at every solver step (tests/test_flex8dof_forces.py)
     g = p['pins_ab']
@@ -76,6 +77,8 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
             if key == "tab4":
                 qq = qq[qq <= np.deg2rad(p["q4_lim_deg"][1])]  # beyond here the linkage can open
             vals = np.array([fn(v, p) for v in qq])
+            from scipy.interpolate import CubicSpline
+            _SPLINES[key] = CubicSpline(qq, vals[:,0], extrapolate=False)
             _TABS[key] = (qq, vals[:, 0].copy(), vals[:, 1].copy())
     g.update(_TABS)
     for table in _TABS.values():
@@ -100,6 +103,8 @@ def boom_cyl(t, p):
     cx, cy = p['Cref']; bx, by = p['Bpin']
     dx, dy = c*cx - s*cy - bx, s*cx + c*cy - by
     L = math.hypot(dx, dy)
+    if not math.isfinite(L) or L <= 1e-12:
+        raise ValueError("Degenerate boom cylinder length")
     dL = (dx*(-s*cx - c*cy) + dy*(c*cx - s*cy))/L
     return L, dL
 
@@ -150,6 +155,10 @@ def cyl_tab(j, qj, p):
     elif not p.get("legacy_table", False) and (qj < qq[0] or qj > qq[-1] or
             (j == 2 and qj > p["pins_ab"]["q4_ref"] + math.radians(40))):
         length, lever = (arm_cyl if j == 1 else bucket_cyl)(qj, p)
+    elif not p.get("legacy_table"):
+        # Use one C2 length interpolant and its derivative for virtual work.
+        curve = _SPLINES["tab3" if j == 1 else "tab4"]
+        length, lever = float(curve(qj)), float(curve(qj, 1))
     else:
         length, lever = float(np.interp(qj, qq, L)), float(np.interp(qj, qq, a))
     if p.get("strict_geometry"):
@@ -168,6 +177,8 @@ def cyl_arms(q, p):
 
 
 def kvec(q, p):
+    if not np.isfinite(p["beta"]) or p["beta"] <= 0:
+        raise ValueError("Invalid bulk modulus")
     k = p['k'].copy(); b, r, s, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
     L, arm = boom_cyl(q[1], p)
     if p.get("strict_geometry") and not (-1e-9 <= L-p["Lclosed"] <= s+1e-9 and arm > 1e-8):
@@ -214,6 +225,8 @@ def boom_losses(q, thd, p):
     limit -Q/A_rod <= v <= Q/A_head on the rod speed v = r thd2, as a stiff throttle."""
     b, rr, _, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*rr**2
     r = abs(boom_cyl(q[1], p)[1]); v = r*thd
+    if not np.isfinite(p["v_eps"]) or p["v_eps"] <= 0:
+        raise ValueError("Invalid friction regularization speed")
     tf = r*(p['Fc']*math.tanh(v/p['v_eps']) + p['cv']*v)
     if r <= np.finfo(float).eps:
         raise ValueError("Boom transmission singularity")
@@ -246,7 +259,30 @@ def spring_torque(q, qd, th, thd, p):
 def stiffness_gradient(q, th, p, step=1e-6):
     """Pose contribution to dU/dq at fixed deflection. Each Kii depends on qi only."""
     delta = np.array([0., step, step, step])
-    dk = np.diag(kvec(q+delta, p)-kvec(q-delta, p))/(2*step)
+    if not np.isfinite(step) or step <= 0:
+        raise ValueError("Invalid gradient step")
+    if p.get("strict_geometry"):
+        center = np.diag(kvec(q, p))
+        try:
+            dk = np.diag(kvec(q+delta, p)-kvec(q-delta, p))/(2*step)
+            return 0.5*dk*(th-q)**2
+        except ValueError:
+            # Probe each coordinate separately and stay on its admissible side.
+            pass
+        dk = np.zeros(4)
+        for j in range(1, 4):
+            h = np.eye(4)[j]*step
+            try:
+                plus = kvec(q+h, p)[j,j]
+            except ValueError:
+                dk[j] = (center[j]-kvec(q-h, p)[j,j])/step
+                continue
+            try:
+                dk[j] = (plus-kvec(q-h, p)[j,j])/(2*step)
+            except ValueError:
+                dk[j] = (plus-center[j])/step
+    else:
+        dk = np.diag(kvec(q+delta, p)-kvec(q-delta, p))/(2*step)
     return 0.5*dk*(th-q)**2
 
 

@@ -52,6 +52,8 @@ def scenarios(seed, n):
 
 
 def setup(payload_kg=0.0, relief=True, boom_losses=False, arm_bucket_pins=True, bucket_L=1.60):
+    if not np.isfinite(payload_kg) or payload_kg < 0:
+        raise ValueError("Invalid payload")
     p = F.params(relief=relief, bucket_L=bucket_L); p['boom_losses'] = boom_losses; p['arm_bucket_pins'] = arm_bucket_pins
     p['bucket_empty_kg'] = p['m'][2]
     p['m'] = p['m'].copy(); p['m'][2] += payload_kg
@@ -187,6 +189,8 @@ def make_ctrl(p, c):
 def with_payload(p, payload_kg, base_bucket=None):
     if base_bucket is None:
         base_bucket = p.get('bucket_empty_kg', p['m'][2])
+    if not np.isfinite([base_bucket, payload_kg]).all() or base_bucket <= 0 or payload_kg < 0:
+        raise ValueError("Invalid bucket or payload mass")
     q = dict(p, bucket_empty_kg=base_bucket, payload_kg=payload_kg); q['m'] = p['m'].copy(); q['m'][2] = base_bucket + payload_kg
     q['Ic'] = q['m']*q['L']**2/12; q['P'] = fd.params_vector(q)
     return q
@@ -212,7 +216,12 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005, payload_ste
     count = samples(dt, fine)
     if hasattr(ctrl,'dt') and not np.isclose(ctrl.dt,dt):
         raise ValueError("Controller dt differs from hold")
-    n = int(round(T/dt))
+    n = samples(T, dt)
+    if payload_step is not None:
+        when, mass = payload_step
+        if (not np.isfinite([when, mass]).all() or mass < 0 or not 0 <= when < T
+                or not np.isclose(when, round(when/dt)*dt, rtol=0, atol=1e-10)):
+            raise ValueError("Expected nonnegative payload at a valid hold start")
     if hasattr(ctrl, 'reset'):
         ctrl.reset()
     for k in range(n):

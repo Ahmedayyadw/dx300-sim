@@ -54,7 +54,7 @@ def main(tag):
             ax.plot(*np.array([P[k] for k in ('A1', 'A2', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3', 'C4', 'D1', 'E1')]).T, 'o', ms=3, color="#c0392b", zorder=4)
             ax.set_xlim(-3, 11); ax.set_ylim(z_surf - 1.5, 9); ax.set_aspect("equal"); ax.axis("off")
             ax.text(-2.8, 8.4, f"DX300 (pins J1 estimated, bucket {TIP_L} m) - cycle {tag}", fontsize=9)
-            ax.text(-2.8, 7.8, f"t = {t[i]:5.1f} s   swing {math.degrees(q[i, 0]):5.1f} deg   tip depth {max(z_surf - P['TIP'][1], 0):4.2f} m", fontsize=9, family="monospace")
+            ax.text(-2.8, 7.8, f"t = {t[i]:5.1f} s   swing {np.degrees(q[i, 0]):5.1f} deg   tip depth {max(z_surf - P['TIP'][1], 0):4.2f} m", fontsize=9, family="monospace")
             w.grab_frame()
     print("wrote", out)
 

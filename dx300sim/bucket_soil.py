@@ -8,7 +8,7 @@ Luengo, Singh & Cannon 1998; each term written here in its simplest physical for
   3 inertia   : -m_s a_tip, the soil in the bucket accelerates with the tip
   4 friction  : soil sliding into the bucket over its floor, tan(delta) * m_s g, opposing the travel
   5 penetration: teeth pushed into the soil, sigma_pen * A_teeth, opposing the travel (only while d > 0)
-Fill: the bucket takes the soil it sweeps, V += w d |v| dt, capped at the heaped capacity.
+Fill: estimated forward sweep with no collection on exit, capped at the heaped capacity.
 
 Geometry: the ground surface is the horizontal line through the tip at the start of the dig (the tip
 touches the surface there); d = depth of the tip below it. Blade = bucket floor line from the tip
@@ -66,7 +66,7 @@ def dig_forces(ref, p, soil_key, width=S.BUCKET_WIDTH_M, dt=0.01, seg_name="dig"
         b = (piv - tip)/np.linalg.norm(piv - tip)                  # blade, from the edge up the floor
         alpha = math.degrees(math.acos(float(np.clip(b @ -u, -1, 1))))
         alpha_c = min(max(alpha, 10.0), 90.0)
-        V = min(V + width*d*sp*dt, BUCKET_CAPACITY_M3); m_s = soil.rho*V
+        V = min(V + width*d*(sp if v[1] <= 0 else 0.)*dt, BUCKET_CAPACITY_M3); m_s = soil.rho*V
         r = S.fee_force(d, alpha_c, soil, width)
         n_down = np.array([0.0, -1.0])
         F_cut = cutting_vector(u, r['H'], r['V'])
@@ -148,12 +148,14 @@ class SoilContact:
         # ESTIMATED swept volume projected onto commanded cut. No fill at dwell or reverse.
         speed = np.linalg.norm(v_ref)
         forward = max(0.,float(v@v_ref)/speed) if speed>1e-9 else 0.
+        if v[1] > 0 or v_ref[1] > 0:  # ESTIMATED exit criterion
+            forward = 0.
         self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
         bl = (piv - tip)/np.linalg.norm(piv - tip)
         alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1)))); alpha_c = min(max(alpha, 10.0), 90.0)
         Pc = self.fee(d, alpha_c) if d > 0 else 0.0
         de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)
-        F_cut = cutting_vector(u, Pc*math.sin(ar + de), Pc*math.cos(ar + de))
+        F_cut = cutting_vector(u, *S.blade_components(Pc, ar, de, d, self.width, self.soil.ca))
         F_w = self.m_s*S.G*np.array([0.0, -1.0]); F_in = -self.m_s*a
         F_fr = -math.tan(de)*self.m_s*S.G*u if d > 0 else np.zeros(2)
         F_pen = -self.penetration_pa*TEETH_AREA_M2*u if d > 0 else np.zeros(2)

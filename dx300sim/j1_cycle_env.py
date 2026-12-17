@@ -27,7 +27,7 @@ class CycleEnv(gym.Env):
         c = OmegaConf.load(cfg.reference_file)
         settings = OmegaConf.load(cfg.settings_file)
         self.base = C.setup(**c.plant)
-        self.base["elastic_gradient"] = True
+        self.base.update(elastic_gradient=True, strict_geometry=True)
         self.base["relief_swing"] = settings.swing_bar[0] * 1e5
         if cfg.get("supply") is not None:
             self.base["supply"] = dict(cfg.supply)
@@ -116,13 +116,12 @@ class CycleEnv(gym.Env):
         for s, x in zip(t, X):
             if self.sample_observer is not None:
                 self.sample_observer(s, x, p)
-            if "peak_deg" in self.cfg:
-                lower, upper = F.relief_limits(x[:4], p)
-                link = F.spring_torque(*x.reshape(4, 4), p)
-                ratios = link / np.where(link >= 0, upper, lower)
-                if not np.isfinite(ratios).all():
-                    raise RuntimeError("Singular cylinder leverage")
-                peak = max(peak, float(ratios.max()))
+            lower, upper = F.relief_limits(x[:4], p)
+            link = F.spring_torque(*x.reshape(4, 4), p)
+            ratios = link / np.where(link >= 0, upper, lower)
+            if not np.isfinite(ratios).all():
+                raise RuntimeError("Singular cylinder leverage")
+            peak = max(peak, float(ratios.max()))
             gross, loss = F.drive_power(s, x, p)
             power.append([np.maximum(gross, 0).sum(), np.maximum(-gross, 0).sum(), loss.sum()])
         energy, negative, dissipated = trapezoid(power, t, axis=0)
@@ -145,6 +144,5 @@ class CycleEnv(gym.Env):
             collected_kg=self.soil.m_s,
             boom_error_rad=err,
         )
-        if "peak_deg" in self.cfg:
-            info["pressure_ratio"] = peak
+        info["pressure_ratio"] = peak
         return self.obs(), float(reward), self.i == self.n, False, info

@@ -35,7 +35,7 @@ class FlexBoomEnv(gym.Env):
         self.payload0, self.payload_step = float(payload_kg), payload_step
         self.base = C.setup(payload_kg=0.0, relief=True, boom_losses=boom_losses, arm_bucket_pins=arm_bucket_pins)
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
-        self.observation_space = spaces.Box(-np.inf, np.inf, (3,), np.float32)
+        self.observation_space = spaces.Box(np.finfo(np.float32).min, np.finfo(np.float32).max, (3,), np.float32)
 
     def _obs(self):
         return np.array([self.x[1], self.x[5], self.target - self.x[1]], dtype=np.float32)
@@ -104,7 +104,7 @@ class FlexBoomResidualEnv(FlexBoomEnv):
     def __init__(self, w_energy=0.03, base_gains=(1.5, 1.0), **kw):
         super().__init__(w_energy=w_energy, **kw)
         self.base_gains = base_gains
-        self.observation_space = spaces.Box(-np.inf, np.inf, (4,), np.float32)
+        self.observation_space = spaces.Box(np.finfo(np.float32).min, np.finfo(np.float32).max, (4,), np.float32)
 
     def _obs(self):
         return np.array([self.x[1], self.x[5], self.target - self.x[1], self.integ], dtype=np.float32)
