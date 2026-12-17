@@ -22,7 +22,7 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
     # boom foot pin r0 (from the swing axis), z0 (above ground): Shahna et al. 2026, Preprints.org 202610.1019,
     # DX300LC-5 (same 6.245 m boom / 3.1 m arm front), o = (0.120, 1.85) m; independently identified from the
     # official DX300LCA working range in Lab 23 as (0.101, 1.761) m. Until 15 Dec 2026: r0 0.60, z0 2.00 (PH).
-    p = dict(g=9.81, r0=foot[0], z0=foot[1], I1=6.0e4, beta=1.5e9, Vh=0.003)
+    p = dict(g=9.81, r0=foot[0], z0=foot[1], I1=6.0e4, beta=1.5e9, Vh=0.003, Vh_swing=0.002, Vh_boom=None)
     # arm / bucket joint limits [deg] (relative angles), same preprint (theta_a, theta_k); used by the
     # working-range check (rl/23_working_range.py), not by the dynamics
     p['q3_lim_deg'] = (-160.0, -30.0); p['q4_lim_deg'] = (-145.0, 47.0)
@@ -38,7 +38,7 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
         b, r, s, a = p['cyl'][i]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
         k[i+1] = p['beta']*(AA**2/(AA*s/2 + p['Vh']) + AB**2/(AB*s/2 + p['Vh']))*a**2
     p['Dm'] = 194.5e-6/(2*math.pi); p['ig'] = 1280/9.9
-    k[0] = 2*p['beta']*p['Dm']**2/0.002*p['ig']**2
+    k[0] = 2*p['beta']*p['Dm']**2/p['Vh_swing']*p['ig']**2
     p['k'] = k; p['K'] = np.diag(k)
     p['J'] = np.diag([0.05*p['ig']**2, 2*150*0.8**2, 150*0.7**2, 100*0.5**2])
     p['B'] = np.diag([2e3, 5e3, 3e3, 1e3])
@@ -179,12 +179,17 @@ def cyl_arms(q, p):
 def kvec(q, p):
     if not np.isfinite(p["beta"]) or p["beta"] <= 0:
         raise ValueError("Invalid bulk modulus")
+    vh_s = p.get("Vh_swing", 0.002)
+    vh_b = p["Vh_boom"] if p.get("Vh_boom") is not None else p["Vh"]
+    if not np.isfinite([vh_s, vh_b, p["Dm"], p["ig"]]).all() or min(vh_s, vh_b, p["Dm"]) <= 0 or p["ig"] == 0:
+        raise ValueError("Invalid swing/boom compliance or drivetrain parameters")
     k = p['k'].copy(); b, r, s, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
+    k[0] = 2*p['beta']*p['Dm']**2/vh_s*p['ig']**2
     L, arm = boom_cyl(q[1], p)
     if p.get("strict_geometry") and not (-1e-9 <= L-p["Lclosed"] <= s+1e-9 and arm > 1e-8):
         raise ValueError("Boom outside connected stroke or singular")
     x = min(max(L - p['Lclosed'], 0.0), s)
-    k[1] = p['beta']*(AA**2/(AA*x + p['Vh']) + AB**2/(AB*(s - x) + p['Vh']))*arm**2
+    k[1] = p['beta']*(AA**2/(AA*x + vh_b) + AB**2/(AB*(s - x) + vh_b))*arm**2
     if p.get('arm_bucket_pins'):
         for j, key in ((1, 'L3_closed'), (2, 'L4_closed')):
             b2, r2, s2, _ = p['cyl'][j]; A2 = math.pi/4*b2**2; B2 = A2 - math.pi/4*r2**2
