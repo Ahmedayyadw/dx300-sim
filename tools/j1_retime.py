@@ -263,7 +263,7 @@ def simulate_cycle(
     dig_s = float(ref.segments[0]["t_end"] - ref.segments[0]["t_start"])
     summary = dict(
         feasible=strict_error is None and (first_over is None),
-        strict_feasible=strict_error is None,
+        strict_feasible=(strict_error is None) if supply is not None else None,
         strict_error=strict_error,
         method=method,
         cartesian=bool(cartesian),
