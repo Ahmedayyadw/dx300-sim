@@ -163,6 +163,9 @@ def simulate_shaft(
     peak_pump_shaft_kw = 0.0
     peak_brake_kw = 0.0
     speed_boundary_hit = False
+    infeasible_overload = False
+    stopped_at_s = None
+    boundary_clamp_j = 0.0
 
     hyd_j = pump_j = aux_j = brake_j = fuel_kg = 0.0
 
@@ -215,7 +218,9 @@ def simulate_shaft(
             w_next = w + dw
             if w_next < w_min_map or w_next > w_max_map:
                 speed_boundary_hit = True
-                w_next = min(max(w_next, w_min_map), w_max_map)
+                infeasible_overload = w_next < w_min_map
+                stopped_at_s = float(t[i] + s * h)
+                break
 
             # Simpson quadrature matching RK4 stages
             hyd_j += (h / 6.0) * (ph_a + 4 * ph_m + ph_b)
@@ -240,8 +245,10 @@ def simulate_shaft(
 
             w = w_next
             e_int = e_int + de
+        if speed_boundary_hit:
+            break
 
-    duration_s = float(t[-1] - t[0])
+    duration_s = float((stopped_at_s if stopped_at_s is not None else t[-1]) - t[0])
     ke_delta_j = 0.5 * J * (w * w - w_init * w_init)
     shaft_res_j = brake_j - pump_j - aux_j - ke_delta_j
     brake_kwh = brake_j / 3.6e6
@@ -269,6 +276,9 @@ def simulate_shaft(
         max_droop_rpm=droop_rpm,
         max_droop_pct=100.0 * droop_rpm / bracket.target_rpm,
         speed_boundary_hit=speed_boundary_hit,
+        infeasible_overload=infeasible_overload,
+        stopped_at_s=stopped_at_s,
+        boundary_clamp_J=boundary_clamp_j,
         max_load_fraction=max_load_frac,
         torque_limited_s=torque_limited_s,
         max_disp_per_pump_cc_rev=max_disp_cc_rev,

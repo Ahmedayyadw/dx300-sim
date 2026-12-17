@@ -1,0 +1,5 @@
+controller,pass_rate,dual_pass_rate,rmse_mean_mrad,rmse_min_mrad,rmse_max_mrad,peak_err_mean_deg,peak_err_max_deg,iae_mean_rad_s,overshoot_max_deg,effort_mean_kNm,sat_max_pct,gross_exact_mean_kJ,neg_exact_mean_kJ,fuel_opt_mean_g,fuel_nom_mean_g,fuel_con_mean_g,peak_lpm_max,peak_b1_max,peak_b2_max,peak_cyl_bar_max,ctrl_wall_mean_ms
+PD,9/10,9/10,48.4,32.26,85.82,4.68,8.39,0.5611,0.0,223.04,0.0,429.2,252.24,53.97,69.23,84.72,488.61,244.31,244.31,177.85,3.66
+PID,9/10,9/10,33.45,23.64,56.71,3.53,5.44,0.4206,1.026,220.41,0.0,443.68,259.89,55.28,70.62,86.1,488.61,244.31,244.31,177.85,6.63
+LQR,9/10,9/10,25.87,17.49,45.51,2.48,4.41,0.3004,0.0,222.36,0.0,434.26,252.94,54.62,69.89,85.36,488.61,244.31,244.31,177.85,3.64
+ADRC,9/10,9/10,26.34,23.52,33.38,3.19,4.31,0.3029,1.679,219.41,0.0,447.41,264.79,56.02,71.36,86.83,488.61,244.31,244.31,177.85,6.51

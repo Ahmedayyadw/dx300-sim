@@ -275,6 +275,41 @@ def gravity_work_kJ(p, q_from_deg, q_to_deg, payload, n=200):
     return float(W)/1e3
 
 
+class CyclePID(CyclePD):
+    """Sampled boom PID with clamped integrator and conditional back-calculation anti-windup.
+
+    Extends CyclePD with the same nominal gravity feedforward and continuous actuator loop
+    on swing, arm, and bucket. Uses fixed dt and clamped integral state so reset() is exact.
+    """
+
+    def __init__(self, p, kp=0.8, ki=0.25, kd=0.8, dt=0.05, i_limit=0.5):
+        super().__init__(p, kp=kp, kd=kd)
+        self.ki = ki
+        self.dt = dt
+        self.i_limit = float(i_limit)
+        self.reset()
+
+    def reset(self):
+        self.e_int = 0.0
+        self._last_err = 0.0
+        self._saturated = False
+
+    def applied(self, requested, delivered):
+        # Conditional integration anti-windup: unwind the last step if relief clipped torque.
+        if abs(delivered - requested) > 1e-3 * self.k_ref and (
+            (delivered < requested and self._last_err > 0)
+            or (delivered > requested and self._last_err < 0)
+        ):
+            self.e_int = float(np.clip(self.e_int - self._last_err * self.dt, -self.i_limit, self.i_limit))
+
+    def boom(self, x, q_ref, qd_ref, p):
+        q, qd = x[:4], x[4:8]
+        err = q_ref[1] - q[1]
+        self._last_err = err
+        self.e_int = float(np.clip(self.e_int + err * self.dt, -self.i_limit, self.i_limit))
+        return self.k_ref * (self.kp * err + self.ki * self.e_int + self.kd * (qd_ref[1] - qd[1])) + fd.G(q, p['P'])[1]
+
+
 class CycleLQR(CyclePD):
     """Lab 26: the B1 LQR (flex8dof_ctrl.LQRBoom, Q = diag(q_e, q_w), R = 1) on the boom while it tracks the
     moving cycle reference. LQRBoom was designed as a regulator to a fixed target; for tracking, its state
