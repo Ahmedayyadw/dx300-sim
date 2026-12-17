@@ -199,19 +199,19 @@ def _history(T, X, UB, PS, ref, ctrl, pin_every):
 
 
 def phase_summary(h, ref):
-    """Per segment: duration, peak |pressure| per actuator, peak pin forces, energy drive/regen."""
+    """Per segment: duration, peak |pressure| per actuator, peak pin forces, positive and negative work. E_regen_kJ is a deprecated alias."""
     out = []
     t = h['t']
     for s in ref.segments:
         m = (t >= s['t_start'] - 1e-9) & (t <= s['t_end'] + 1e-9)
         tt = t[m]; P_ = h['power_kW'][m]
         drive = np.array([np.trapezoid(np.clip(P_[:, j], 0, None), tt) for j in range(4)])
-        regen = np.array([np.trapezoid(np.clip(-P_[:, j], 0, None), tt) for j in range(4)])
+        negative = np.array([np.trapezoid(np.clip(-P_[:, j], 0, None), tt) for j in range(4)])
         out.append(dict(phase=s['name'], t_start=s['t_start'], duration=s['t_end'] - s['t_start'],
                         payload=s['payload'],
                         p_peak_bar=np.nanmax(np.abs(h['pressure_bar'][m]), axis=0),
                         pins_peak_kN={k: float(np.nanmax(v[m])) for k, v in h['pins_kN'].items()},
-                        E_drive_kJ=drive, E_regen_kJ=regen))
+                        E_drive_kJ=drive, E_negative_kJ=negative, E_regen_kJ=negative))
     return out
 
 

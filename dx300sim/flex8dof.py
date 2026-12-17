@@ -191,6 +191,9 @@ def actuator_torque(t, x, p):
         tau = p['tau0'] + p['Kp'] @ (p['th0'] + p['ref'](t) - th) - p['Kd'] @ thd
     if p['sat']:
         tmin, tmax = relief_limits(x[:4], p); tau = np.clip(tau, tmin, tmax)
+    if "supply" in p:
+        from dx300sim.j1_hydraulics import regulated_drive
+        tau = regulated_drive(tau, thd, **p["supply"])
     return tau
 
 
@@ -209,12 +212,19 @@ def boom_losses(q, thd, p):
 
 def spring_torque(q, qd, th, thd, p):
     """Torque the oil column transmits to the links, K(th - q) + D(thd - qd). With p['relief_cap'] (opt-in,
-    default off) the chamber side is limited to the relief torque as well: above the relief pressure the
-    valve opens and the column cannot push harder, so the link sees at most relief_limits(q)."""
+    default off) apply a static torque bound. No valve state, discharge or dissipated
+    relief energy is represented. Clipping breaks the conservative spring relation."""
     s = kvec(q, p) @ (th - q) + p['D'] @ (thd - qd)
     if p.get('relief_cap') and p.get('sat'):
         tmin, tmax = relief_limits(q, p); s = np.clip(s, tmin, tmax)
     return s
+
+
+def stiffness_gradient(q, th, p, step=1e-6):
+    """Pose contribution to dU/dq at fixed deflection. Each Kii depends on qi only."""
+    delta = np.array([0., step, step, step])
+    dk = np.diag(kvec(q+delta, p)-kvec(q-delta, p))/(2*step)
+    return 0.5*dk*(th-q)**2
 
 
 def dyn(t, x, p):
@@ -224,6 +234,10 @@ def dyn(t, x, p):
     if p.get('boom_losses'):
         tau = tau.copy(); tau[1] -= boom_losses(q, thd[1], p)
     rhs = s - fd.h(q, qd, p['P']) - fd.G(q, p['P'])
+    if p.get("elastic_gradient"):
+        if p.get("relief_cap") and p.get("sat"):
+            raise ValueError("Conservative stiffness requires unclipped elastic torque")
+        rhs -= stiffness_gradient(q, th, p)
     if 'tau_ext' in p:                       # external link torques, e.g. soil on the bucket (Lab 25)
         rhs = rhs + p['tau_ext']
     qdd = np.linalg.solve(fd.M(q, p['P']), rhs)
