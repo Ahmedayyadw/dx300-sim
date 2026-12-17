@@ -3,7 +3,7 @@ W01-01,P0,Mixed geometry,Open,Need measured pin survey and independent envelope,
 W01-02,P0,Branch and stroke,Partial,J1 enables strict_geometry. Global permissive paths remain,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-03,P0,Blade adhesion,Partial,soil.blade_components adds direct shear. Check against experiments,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-04,P1,Gradient moments,Partial,pitch_couples closes test_j1_moments planar fixture. Full trajectory and CAD checks open,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
-W01-05,P1,Held soil loads,Open,pitch_couples measures frozen torque mismatch. Need pose-dependent wrench replay,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-05,P1,Held soil loads,Partial,"3ea5c54 adds opt-in cartesian_tip_force (0.00 Nm mismatch vs 1055.36 Nm frozen). Default retained as False pending review",audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-06,P1,Elastic derivative,Partial,Cubic length derivative and one-sided boundary probes. Defaults vary,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-07,P1,L23 identifiability,Open,Need additional independent geometry observations,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-08,P1,Mass properties,Open,Need measured inertia and cylinder distribution,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
@@ -11,7 +11,7 @@ W01-09,P1,Model parity,Open,New Python spline requires mirrored trajectory compa
 W01-10,P2,Contact on exit,Partial,bucket_soil exit guard is estimated. Refine contact steps,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-11,P2,Animation crash,Partial,np.degrees replaces missing math reference. See test_animation_draws_annotation,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
 W01-12,P2,Synthetic pins,Open,Need surveyed geometry and explicit applied couple,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
-W02-01,P0,Shared flow,Partial,j1_screen reports first shortfall. Demand remains infeasible,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-01,P0,Shared flow,Partial,"18 s control fails (600.97 L/min). dig_1.35 (19.25 s) passes strict pooled supply (476.72 L/min; 484.87 at 25 ms; BDF match). Provisional 2-bank B2 still 336.35 > 247 L/min (EXT-2)",audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
 W02-02,P1,Supply continuity,Partial,Power ceiling changed. Soft torque still cannot enforce displaced volume,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
 W02-03,P1,Relief energy,Partial,j1_energy rejects conservative clipped storage. Need relief dynamics,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
 W02-04,P1,Chamber pressure,Partial,j1_leak models isolated pair only,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
@@ -22,7 +22,7 @@ W02-08,P2,Relief units,Partial,SWING_FULL_FLOW_TEST_PA converted. Audit remainin
 W02-09,P2,Friction asymmetry,Open,Need independent axis losses,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
 W02-10,P3,Oil thermal dynamics,Open,No temperature state in leakage heat calculation,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
 W02-11,P3,Fault physics and guards,Partial,j1_leak isolated. ML still uses synthetic artifacts,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
-W03-01,P0,Engine dynamics,Partial,4621642 supplies shaft model. No measured map or coupled governor,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-01,P0,Engine dynamics,Partial,"4621642 shaft model coupled in 3384457 (j1_diesel_baseline) with PI governor and bracketed synthetic surrogates (|res|<=0.0055 J). No OEM map (EXT-4)",audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
 W03-02,P0,Engine provenance,Open,Need variant-specific torque and power evidence,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
 W03-03,P0,Hydraulic feasibility,Partial,See W02-01 and W02-02. No causal flow allocator,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
 W03-04,P1,Shaft losses,Partial,Common pressure diagnostic lacks measured valve losses,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md

@@ -45,3 +45,14 @@ This table ends at the verified implementation. Use `git rev-parse HEAD` for the
 - `58f64d0411b2edd5dae4e89a75938d5e5f8a790e` fix(mechanics): distinguish elastic couples from held load error in link moment checks
 - `b28e50ef6229e1143811a0027d72f846d3f461db` test(hydraulics): integrate excess inlet volume and bound fixed-path retiming
 - `414306ae1b8bad5eb7bb33ab13d68ac741895d35` chore(verification): capture additional inputs and package independent BDF replay
+- `b97b62a72fe7a129516c1f910547f37d881a5d5b` docs(j1): record verified flow failure, numerical evidence and gate handover
+- `f3bed79a421dfeb26de94fd2fe1cc34737a42bab` docs(handover): preserve local state and establish independent DX300 restart instructions
+- `f5ab387770431b216151ab96415461b61cb2646f` test(mechanics): compare held tip force and joint torque on refined dig grids
+- `52872eacb5a62e1a4ee83cc703e3b5c70d4ea815` fix(verification): preserve the control phase boundary during contact refinement
+- `3ea5c54b9b365be4743ff04125c41d98354c5388` feat(model): add opt-in pose-updated Cartesian tip force for W01-05
+- `cdbb42c` feat(hydraulics): add dual-bank pump demand diagnostic and trajectory retiming tool
+- `3384457` feat(energy): add provisional bracketed diesel-shaft baseline coupler
+- `02f8d81576af57e1f557b20d055042f1373aca76` fix(hydraulics): eliminate sub-ULP timestamp drift across hold boundaries in j1_retime
+- `cdb7253478f3fcf99a341ee7909eed2aaaff4f70` fix(hydraulics): report strict_feasible as None when supply constraint is disabled
+
+See [CLAUDE_HANDOVER.md](CLAUDE_HANDOVER.md) for the subsequent Antigravity-to-Claude handover.

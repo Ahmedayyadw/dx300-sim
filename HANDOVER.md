@@ -1,5 +1,7 @@
 # Handover • 17 December 2026
 
+[17 December late shift — Claude Code handover](CLAUDE_HANDOVER.md) · Completed W01-05 diagnosis, opt-in Cartesian tip force (`3ea5c54`), closed-loop trajectory retiming (`cdbb42c`, `dig_1.35` = `19.25 s` strictly pooled-feasible at `476.72 L/min`), and provisional surrogate diesel baseline (`3384457`). Full L27/L28 remain on hold pending `EXT-1..8`.
+
 [17 December scientific corrections](docs/j1_corrections.md) · Resume from [the continuation summary](CODEX_HANDOVER_SUMMARY.md). Preserve all pilot results. Earlier training recommendations remain superseded.
 
 [17 December evidence review](docs/j1_evidence.md) · Resume at L23 and EXT-1. Hold full L27 pending the machine and attachment decision. The earlier training recommendation below is superseded.

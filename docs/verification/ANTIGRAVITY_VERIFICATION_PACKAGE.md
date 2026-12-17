@@ -14,6 +14,9 @@ python -m pytest -qs tests/test_j1_energy_audit.py
 tools/j1_verify_local.sh full
 tools/j1_verify_local.sh bdf
 python -m pytest -qs tests/test_j1_{moments,p0,relief}.py
+python -m pytest -qs tests/test_j1_{contact_hold,retime,diesel_baseline}.py
+python -m tools.j1_retime --mode dig --factors 1.0 1.35 --cartesian --strict --eff 0.85 --aux-kw 10.0
+python -m tools.j1_diesel_baseline --mode dig --factor 1.35 --cartesian --power-channel bank_kw --strict
 ```
 
 1. Independently sum rigid and actuator kinetic energy, gravity and elastic potential. Subtract work from constant holding torque. Verify peak drift below 0.001 J in each documented undamped case. Repeat with hard clipping as a distinct nonconservative characterization. Quantify any unexplained residual.

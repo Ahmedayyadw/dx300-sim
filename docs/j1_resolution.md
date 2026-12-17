@@ -20,7 +20,7 @@ second column refer to F-01 through F-11 from the prior review. See the
 | MECH-02 | 02,07 | Open | Bucket toggle limits travel. The earlier table fallback and strict checks do not identify the real branch. Need linkage and end stops. |
 | MECH-03 | 02 | Open | rl/j1_rank.csv gives data rank 4 of 6. Reach and depth still fail. Restoring the drawing cannot identify the fit. |
 | MECH-04 | 08 | Verified | test_j1_energy_audit.py, 0.5 s constant holding torque, subtract its work. J1 gradient enabled, historical core default retained. |
-| MECH-05 | 02 | Partial | Default aligned_pins and reaction test in test_j1_mechanics.py. Planar link moments close with separate couples at two poses. Held force integration and moving checks open. |
+| MECH-05 | 02 | Partial | Default aligned_pins and reaction test in test_j1_mechanics.py. Planar link moments close with separate couples at two poses. 3ea5c54 adds opt-in cartesian_tip_force (0.00 N·m mismatch vs 1055.36 N·m frozen); default retained as False pending review. |
 | MECH-06 | 02 | Verified | Default j1_movie.render and animate_cycle_2d.pose use the same mounts. Sampled saved sand poses agree. Frame annotation exercised with an in-memory writer. |
 | MECH-07 | 02 | Partial | j1_mounts.m verifies the 12-node exchange and three assembly lengths. CAD replay, inertia tensors, gearing and loaded parity remain open. |
 | MECH-08 | 02 | Partial | Orthogonal travel basis tested. Direct face shear restored in both paths. Retain CHK-1 until original derivation and force data. |
@@ -29,7 +29,7 @@ second column refer to F-01 through F-11 from the prior review. See the
 | MECH-11 | 07 | Partial | Strict stroke checks active for release tests. No dynamic stop law. Clamping outside stroke remains in permissive mode. |
 | MECH-12 | 02 | Open | LC-5 academic case already separate in tools/j1_inverse.py. Verify angular datum and transcription before any transfer. |
 | HYD-001 | 08 | Verified | 0.2 s release with 80% relief deflection. MATLAB gradient independently checked at one pose. No conservative claim for hard spring clipping. |
-| HYD-002 | 03 | Partial | j1_hydraulics.supply_state pools signed inlet demand, limits positive shaft power and defaults to rejecting shortfall. No dynamic displacement controller. |
+| HYD-002 | 03 | Partial | j1_hydraulics.supply_state pools signed inlet demand, limits positive shaft power and defaults to rejecting shortfall. cdbb42c/cdb7253 add dual-bank pump_demand and j1_retime (dig_1.35 passes strict pooled supply at 476.72 L/min; provisional B2 still 336.35 > 247 L/min). No dynamic displacement controller. |
 | HYD-003 | 03 | Partial | Stick A-to-T grid fixed in working copy. j1_displacement.m conditionally overrides pump displacement, speed and relief. Cannot assign every default to every run. Rerun Fluids after configuration review. |
 | HYD-004 | 03,06 | Partial | Supply mode removes the stiff single-axis throttle. Friction stays separate from hydraulic torque. Historical overload path remains reproducible. Overrun pressure dynamics open. |
 | HYD-005 | 06 | Partial | Signed static relief tests and rod peaks. Spring clipping and conservative mode conflict explicitly. Need pressure states, discharge work and make-up flow. |

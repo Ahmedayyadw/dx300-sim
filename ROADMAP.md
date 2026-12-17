@@ -1,5 +1,7 @@
 # J1 Labs Plan v3 • 15 December 2026
 
+[17 December late shift](CLAUDE_HANDOVER.md) · Opt-in Cartesian tip force (`3ea5c54`), closed-loop retiming (`dig_1.35` = `19.25 s`, `476.72 L/min` pooled-feasible), and provisional surrogate diesel baseline (`3384457`) complete. Next: `dig_1.35` across `sand`/`gravel`, 12.5 ms contact, and dynamic 2-pump confluence; keep full L27/L28 on hold pending `EXT-1..8`.
+
 [17 December scientific corrections](docs/j1_corrections.md) · Resolve held soil wrench consistency and supply routing before refitting L23 or rerunning controller comparisons. Full L27 remains on hold.
 
 [17 December evidence review](docs/j1_evidence.md) · Resolve L23 and EXT-1 first. Confirm the serial, linkage and hydraulic settings before freezing L27. Preserve the three pilot seeds.

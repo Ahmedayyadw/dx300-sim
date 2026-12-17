@@ -1,5 +1,7 @@
 # Project status • 17 December 2026
 
+[17 December conventional baseline](CONVENTIONAL_BASELINE_REPORT.md) · [Verification gates](SCIENTIFIC_VERIFICATION_GATE.md) · [Claude handover](CLAUDE_HANDOVER.md) · 18 s clay control fails (`600.97 L/min`); dig-only retiming `f = 1.35` (`19.25 s`) passes strict pooled supply (`476.72 L/min`, `484.87` at 25 ms, exact BDF match). Provisional 2-bank `B2` still peaks at `336.35 L/min > 247` (`EXT-2`). Bracketed diesel fuel (`8.5–19.4 L/h`) is a synthetic surrogate only (`EXT-4`).
+
 [17 December scientific corrections](docs/j1_corrections.md) · The strict clay run rejects at hold 17. Both solvers exceed 494 L/min at 0.900 s. No conventional baseline or validated savings.
 
 [17 December evidence review](docs/j1_evidence.md) · The J1 surrogate uses mixed inputs. L23 fails reach and depth. L27 pilots are preserved and L28 remains blocked.
