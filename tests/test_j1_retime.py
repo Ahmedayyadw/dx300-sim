@@ -57,3 +57,11 @@ def test_pump_demand_conservation_and_validation():
         pump_demand(q, w, tau, p, engine_rpm=0.0)
     with pytest.raises(ValueError):
         pump_demand(q, w, tau, p, engine_rpm=1900.0, bank_weights=np.ones((4, 2)))
+
+
+def test_step_edges_monotonic_at_hold_boundaries():
+    dt = 0.05
+    for parts in (1, 2, 4, 8):
+        edges = [float(np.linspace(k * dt, (k + 1) * dt, parts + 1)[-1]) for k in range(400)]
+        starts = [float(np.linspace((k + 1) * dt, (k + 2) * dt, parts + 1)[0]) for k in range(400)]
+        assert all(s >= e for e, s in zip(edges, starts, strict=True))

@@ -149,8 +149,10 @@ def simulate_cycle(
                 tau[1] = base_u
             return tau
 
+        t_edges = np.linspace(k * dt, (k + 1) * dt, parts + 1)
         for sub in range(parts):
-            t0 = t_ctrl + sub * h
+            t0 = float(t_edges[sub])
+            t1 = float(t_edges[sub + 1])
             before = storage(x, p)
             p_step = C.with_payload(base, payload)
             if dig:
@@ -164,7 +166,7 @@ def simulate_cycle(
             p["tau_fn"] = command
             mass_j += storage(x, p) - before
 
-            grid = np.linspace(t0, t0 + h, samples + 1)
+            grid = np.linspace(t0, t1, samples + 1)
             try:
                 sol = solve_ivp(
                     lambda s, y: F.dyn(s, y, p),
@@ -245,6 +247,10 @@ def simulate_cycle(
     ts_arr = np.asarray(ts_all, float)
     q_arr = np.asarray(q_all, float)
     if len(ts_arr) >= 2:
+        # Guard sub-ULP rounding between adjacent hold boundaries without altering timestamps.
+        if np.any(np.diff(ts_arr) < -1e-12):
+            raise RuntimeError("Non-monotonic simulation timestamp grid")
+        ts_arr = np.maximum.accumulate(ts_arr)
         ex_l = float(excess(ts_arr, q_arr, limit_lpm) / 60.0)
         over = ts_arr[q_arr > limit_lpm]
         first_over = float(over[0]) if len(over) else None
