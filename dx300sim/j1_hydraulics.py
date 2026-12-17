@@ -103,3 +103,78 @@ def supply_state(q, speed, torque, p):
         pump_kw=shaft,
         torque=limited,
     )
+
+
+# ESTIMATED / [CHECK] provisional tandem two-bank split (swing, boom, arm, bucket) -> (P1, P2).
+# Represents boom/arm two-pump confluence with swing on P1 and bucket on P2. Not an OEM valve map.
+PROVISIONAL_CONFLUENCE = np.array(
+    [
+        [1.0, 0.0],  # swing -> P1
+        [0.5, 0.5],  # boom -> P1 + P2 confluence
+        [0.5, 0.5],  # arm -> P1 + P2 confluence
+        [0.0, 1.0],  # bucket -> P2
+    ],
+    dtype=float,
+)
+
+
+def pump_demand(q, speed, torque, p, engine_rpm, bank_weights=PROVISIONAL_CONFLUENCE, n_pumps=2):
+    """Per-branch and provisional dual-bank flow/displacement/power diagnostic.
+
+    Separates powered inlet flow (torque * speed > 0) from overrunning makeup flow.
+    Displacement is reported in cm³/rev per pump assuming equal speed share at engine_rpm
+    and unity volumetric efficiency (ideal lower bound).
+    """
+    from dx300sim.flex8dof import cyl_arms
+
+    if (
+        not np.isfinite([q, speed, torque]).all()
+        or not np.isfinite(engine_rpm)
+        or engine_rpm <= 0
+        or n_pumps < 1
+    ):
+        raise ValueError("Invalid kinematic or engine speed input")
+    weights = np.asarray(bank_weights, dtype=float)
+    if (
+        weights.shape[0] != 4
+        or weights.ndim != 2
+        or not np.isfinite(weights).all()
+        or np.any(weights < 0)
+        or not np.allclose(weights.sum(axis=1), 1.0, atol=1e-9)
+    ):
+        raise ValueError("bank_weights must be a (4, n_banks) nonnegative row-stochastic matrix")
+    lever = cyl_arms(q, p)
+    if np.any(abs(lever) <= 1e-8):
+        raise ValueError("Singular inlet displacement")
+    bore, rod = p["cyl"][:, :2].T
+    velocity = lever * speed[1:]
+    area = np.pi / 4 * (bore**2 - np.where(velocity < 0, rod**2, 0))
+    flow = np.abs(np.r_[speed[0] * p["Dm"] * p["ig"], velocity * area]) * 60000
+    signed_w = torque * speed
+    powered_mask = signed_w > 0
+    power_kw = np.maximum(signed_w, 0.0) / 1000.0
+    bar = np.divide(600.0 * power_kw, flow, out=np.zeros(4), where=flow > 0)
+    total_lpm = float(flow.sum())
+    powered_lpm = float(flow[powered_mask].sum())
+    makeup_lpm = float(flow[~powered_mask].sum())
+    bank_flow = flow @ weights  # L/min per bank
+    bank_bar = np.array(
+        [bar[weights[:, b] > 0].max() if np.any((weights[:, b] > 0) & (flow > 0)) else 0.0 for b in range(weights.shape[1])]
+    )
+    bank_kw = bank_bar * bank_flow / 600.0
+    return dict(
+        branch_lpm=flow,
+        branch_bar=bar,
+        branch_kw=power_kw,
+        total_lpm=total_lpm,
+        powered_lpm=powered_lpm,
+        makeup_lpm=makeup_lpm,
+        independent_kw=float(power_kw.sum()),
+        common_manifold_kw=float(bar.max() * total_lpm / 600.0) if total_lpm > 0 else 0.0,
+        bank_lpm=bank_flow,
+        bank_bar=bank_bar,
+        bank_kw=bank_kw,
+        bank_total_kw=float(bank_kw.sum()),
+        disp_per_pump_cc_rev=total_lpm * 1000.0 / float(engine_rpm) / float(n_pumps),
+        bank_disp_cc_rev=bank_flow * 1000.0 / float(engine_rpm),
+    )
