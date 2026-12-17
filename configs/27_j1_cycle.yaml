@@ -4,6 +4,10 @@ seed: 0
 reference_file: configs/24_flex8dof_cycle_fast.yaml
 settings_file: configs/j1_checks.yaml
 soil: clay
+# Software verification candidate only. Historical pilot archives require d2fd802.
+environment_version: j1-smoke-v2
+initial_boom_span_rad: 0.0  # optional symmetric reset jitter, distribution pending review
+authority: 1.0  # candidate full signed headroom, applied after common digging
 rtol: 1e-6
 atol: 1e-8
 # Lab 16 residual reward adapted to a moving target

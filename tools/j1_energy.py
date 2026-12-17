@@ -41,8 +41,17 @@ class Recorded:
 
     def __init__(self, ctrl):
         self.ctrl = ctrl
+        if hasattr(ctrl, "dt"):
+            self.dt = ctrl.dt
+        if hasattr(ctrl, "applied"):
+            self.applied = ctrl.applied
         self.commands = []
         self.actuator_loop = ctrl.actuator_loop
+
+    def reset(self):
+        self.commands.clear()
+        if hasattr(self.ctrl, "reset"):
+            self.ctrl.reset()
 
     def boom(self, *args):
         self.commands.append(self.ctrl.boom(*args))
@@ -52,7 +61,7 @@ class Recorded:
 def cycle(case, controller=None):
     key, variant, setting = case
     p, ref, ctrl, sim = setup("24_flex8dof_cycle_fast", setting)
-    p["elastic_gradient"] = True
+    p.update(elastic_gradient=True, nominal_control=True)
     contact = B.SoilContact(key) if key != "none" else None
     if variant == "gamma":
         alternative(contact)
@@ -87,7 +96,7 @@ def cycle(case, controller=None):
         pp = C.with_payload(p, payload)
         qr, vr = ref(t0)
         dig = ref.segment_at(t0 + 1e-9)["name"] == "dig"
-        boom = Y.CyclePD.boom(ctrl, X[i], qr, vr, pp) if dig else next(held)
+        boom = Y.CyclePD.boom(ctrl, X[i], qr, vr, Y.controller_plant(pp)) if dig else next(held)
         ext = np.zeros(4)
         load = log[k] if k < len(log) else {}
         if load:
@@ -112,7 +121,7 @@ def cycle(case, controller=None):
         )
         for n in range(i, j + 1):
             q, v, u, w = X[n].reshape(4, 4)
-            tau = ctrl.actuator_loop(t[n], X[n], pp, ref)
+            tau = ctrl.actuator_loop(t[n], X[n], Y.controller_plant(pp), ref)
             if not dig:
                 tau[1] = boom
             lo, hi = F.relief_limits(q, p)
@@ -142,10 +151,10 @@ def cycle(case, controller=None):
     soil = sum(a["soil_J"] for a in steps)
     mass = sum(a["mass_J"] for a in steps)
     if controller is None and key == "clay" and variant == "total" and setting == CFG.swing_bar[0]:
-        write("clay_inputs", steps)
+        write("clay_inputs_v2", steps)
         # Full resolution for local visualization / MATLAB comparison only.
         np.savez(
-            "runs/j1_clay.npz",
+            "runs/j1_clay_v2.npz",
             t=t,
             X=X,
             pressure=h["pressure_bar"],
@@ -213,12 +222,12 @@ def cycle(case, controller=None):
 
 
 if __name__ == "__main__":
-    run = start("l25")
+    run = start("l25_v2")
     cases = [(s, "total", p) for s in CFG.soils for p in CFG.swing_bar] + [
         ("none", "total", 275),
         ("clay", "gamma", 275),
     ]
     with ProcessPoolExecutor(max_workers=4) as pool:
         rows = [row for group in pool.map(cycle, cases) for row in group]
-    write("l25", rows)
+    write("l25_v2", rows)
     run.finish(dict(cases=len(cases), max_error_pct=float(max(r["error_pct"] for r in rows))))

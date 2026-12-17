@@ -7,7 +7,8 @@ from tools.j1_checks import CFG, start, write
 
 
 class ComputedBoom:
-    def __init__(self, pd, ref, dt):
+    def __init__(self, pd, ref, dt, *, legacy_preview=False):
+        self.legacy_preview = legacy_preview
         self.base = pd
         self.k_ref, self.kp, self.kd = pd.k_ref, pd.kp, pd.kd
         self.actuator_loop = pd.actuator_loop
@@ -18,6 +19,9 @@ class ComputedBoom:
             for k in range(round(ref.T / dt))
             if ref.segment_at(k * dt + 1e-9)["name"] != "dig"
         ]
+        self.reset()
+
+    def reset(self):
         self.index = 0
 
     def boom(self, x, qr, vr, p):
@@ -26,7 +30,10 @@ class ComputedBoom:
         if not np.array_equal(q0, qr) or not np.array_equal(v0, vr):
             raise ValueError("Unexpected L26 call schedule")
         self.index += 1
-        acceleration = (self.ref(t + self.dt)[1] - vr) / self.dt
+        if self.legacy_preview:
+            acceleration = (self.ref(t + self.dt)[1] - vr) / self.dt
+        else:
+            acceleration = (vr - self.ref(max(0, t - self.dt))[1]) / self.dt
         q, v = x[:4], x[4:8]
         extra = D.M(q, p["P"]) @ acceleration + D.h(q, v, p["P"])
         return self.base.boom(x, qr, vr, p) + extra[1]

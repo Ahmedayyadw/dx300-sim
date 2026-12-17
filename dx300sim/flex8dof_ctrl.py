@@ -16,6 +16,35 @@ ARM_DEG, BUCKET_DEG = -80.0, -60.0          # fixed arm / bucket pose during a b
 PAYLOAD_FULL_KG = 1.27*1800                 # 1.27 m3 (official) x 1800 kg/m3 (ESTIMATED) = 2286 kg
 
 
+def check_solution(sol, grid):
+    if (not sol.success or not np.array_equal(sol.t, grid) or
+            np.shape(sol.y) != (16, len(grid)) or not np.isfinite(sol.y).all()):
+        raise RuntimeError(f"Invalid integration on [{grid[0]}, {grid[-1]}]: {sol.message}")
+
+
+def samples(dt, fine):
+    if not np.isfinite([dt,fine]).all() or not 0 < fine <= dt:
+        raise ValueError("Invalid sample interval")
+    n = round(dt/fine)
+    if not np.isclose(n*fine, dt, rtol=1e-10, atol=1e-12):
+        raise ValueError("Sample interval must divide the hold")
+    return n
+
+
+def applied_mean(t, states, p):
+    torque = [F.actuator_torque(s,y,p)[1] for s,y in zip(t,states)]
+    return np.trapezoid(torque,t)/(t[-1]-t[0])
+
+
+def observe(z, y, u, dt, wo, b0):
+    """ZOH prediction followed by innovation, triple discrete pole exp(-wo*dt)."""
+    d = -math.expm1(-wo*dt)
+    gain = np.array([1-(1-d)**3, 1.5*d*d*(2-d)/dt, d**3/dt**2])
+    a = z[2] + b0*u
+    pred = z + [dt*z[1]+dt**2*a/2, dt*a, 0.]
+    return pred + gain*(y-pred[0])
+
+
 def scenarios(seed, n):
     """(start, target) boom angles [rad], same generator as rl/lab09_common.py (ORIG: seed 7, n 20)."""
     rng = np.random.default_rng(seed)
@@ -61,9 +90,11 @@ class EconomicalPD:
             P0 = self._P(p, 0.0); P1 = self._P(p, 1.0)
             g0 = fd.G(q0, P0)[1]; dg = fd.G(q0, P1)[1] - g0          # gravity per kg of payload
             Jn = fd.M(q0, self._P(p, self.m_hat))[1, 1]
-            tau_f = F.boom_losses(q0, w0, p) if p.get('boom_losses') else 0.0
-            m_raw = (tau_meas - Jn*(qd[1] - w0)/self.dt - tau_f - g0)/dg
-            self.m_hat = float(np.clip(self.m_hat + self.alpha*(m_raw - self.m_hat), 0.0, 2*PAYLOAD_FULL_KG))
+            # Link torque is already downstream of actuator friction.
+            if abs(dg) > 1e-8:
+                m_raw = (tau_meas - Jn*(qd[1] - w0)/self.dt - g0)/dg
+                self.m_hat = float(np.clip(self.m_hat + self.alpha*(m_raw - self.m_hat),
+                                           0.0, 2*PAYLOAD_FULL_KG))
         tau = self.k_ref*self.feedback(q, qd, e, target) + fd.G(q, self._P(p, self.m_hat))[1]
         self.prev = (q.copy(), qd[1], None)
         return tau
@@ -112,7 +143,7 @@ class ADRCBoom(EconomicalPD):
     A 3rd-order extended state observer (ESO) estimates [theta, omega, f] from the boom angle ONLY,
     and the law u = (wc^2 (r - z1) - 2 wc z2 - z3)/b0 cancels f. Bandwidth parametrisation:
     observer poles all at -wo (beta = 3wo, 3wo^2, wo^3), controller poles at -wc; wo = ratio * wc.
-    The ESO runs n_sub Euler sub-steps per control step (angle held over the step)."""
+    The discrete ESO uses one innovation per sample. n_sub is a legacy argument."""
 
     def __init__(self, p, wc=1.7, wo_ratio=4.0, n_sub=5, estimator=False, dt=0.05, **kw):
         super().__init__(p, estimator=estimator, dt=dt, **kw)
@@ -126,16 +157,15 @@ class ADRCBoom(EconomicalPD):
         super().reset()
         self.z = None; self.u_prev = 0.0
 
+    def applied(self, requested, delivered):
+        self.u_prev += (delivered-requested)/self.k_ref
+
     def feedback(self, q, qd, e, target):
         y = q[1]
         if self.z is None:
             self.z = np.array([y, 0.0, 0.0])
         else:
-            h = self.dt/self.n_sub; b1, b2, b3 = self.beta; z = self.z
-            for _ in range(self.n_sub):
-                err = z[0] - y
-                z = z + h*np.array([z[1] - b1*err, z[2] - b2*err + self.b0*self.u_prev, -b3*err])
-            self.z = z
+            self.z = observe(self.z, y, self.u_prev, self.dt, self.wo, self.b0)
         z1, z2, z3 = self.z
         u = (self.wc**2*(target - z1) - 2*self.wc*z2 - z3)/self.b0
         self.u_prev = u
@@ -179,6 +209,9 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005, payload_ste
         tau[1] = u_hold['tau']
         return tau
     p['tau_fn'] = tau_fn
+    count = samples(dt, fine)
+    if hasattr(ctrl,'dt') and not np.isclose(ctrl.dt,dt):
+        raise ValueError("Controller dt differs from hold")
     n = int(round(T/dt))
     if hasattr(ctrl, 'reset'):
         ctrl.reset()
@@ -187,12 +220,16 @@ def run_move(p, ctrl, th_start, target, T=10.0, dt=0.05, fine=0.005, payload_ste
             p = with_payload(p, payload_step[1]); p['tau_fn'] = tau_fn
         u_hold['tau'] = ctrl(x, target, p)
         t0 = k*dt
+        grid = np.linspace(t0,t0+dt,count+1)
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',
-                        t_eval=np.linspace(t0, t0 + dt, int(round(dt/fine)) + 1)[1:], rtol=1e-6, atol=1e-8)
-        if hasattr(ctrl, 'measured'):
-            ys = np.column_stack([x, sol.y])
-            tau_m = np.mean([(F.kvec(y[:4], p) @ (y[8:12] - y[:4]) + p['D'] @ (y[12:16] - y[4:8]))[1] for y in ys.T])
-            ctrl.measured(tau_m)
+                        t_eval=grid[1:], rtol=1e-6, atol=1e-8)
+        check_solution(sol,grid[1:])
+        states = np.vstack([x,sol.y.T])
+        if hasattr(ctrl,"applied"):
+            ctrl.applied(u_hold["tau"],applied_mean(grid,states,p))
+        if hasattr(ctrl,"measured"):
+            measured = [F.spring_torque(*y.reshape(4,4),p)[1] for y in states]
+            ctrl.measured(np.trapezoid(measured,grid)/dt)
         x = sol.y[:, -1].copy()
         ts.extend(sol.t); xs.extend(sol.y.T); ps.extend([p]*len(sol.t))
     t = np.array(ts); X = np.array(xs)

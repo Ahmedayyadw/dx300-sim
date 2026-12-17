@@ -1,4 +1,4 @@
-"""Fixed-cycle SAC protocol. Pilot by default. Keep all local checkpoints."""
+"""L27 software candidate. Full training on hold. Pilot archives use d2fd802."""
 
 import argparse
 import json
@@ -43,18 +43,33 @@ class Protocol(gym.Wrapper):
     def __init__(self, c):
         super().__init__(CycleEnv(c))
         self.cfg = c
-        self.scale = self.env.pd.kp * np.deg2rad(c.peak_deg)
+        self.scale = c.authority
+        dig = [
+            self.env.ref.segment_at(i * self.env.dt + 1e-9)["name"] == "dig"
+            for i in range(self.env.n)
+        ]
+        self.prefix = sum(dig)
+        self.decisions = self.env.n - self.prefix
+        if dig != sorted(dig, reverse=True) or self.decisions <= 0:
+            raise ValueError("Only a common initial dig segment is supported")
         if not 0 < self.scale <= 1 or self.env.n != c.holds:
             raise ValueError("Reference mismatch")
         self.history = []
 
     def reset(self, **kwargs):
         self.trace = []
-        return self.env.reset(**kwargs)
+        obs, info = self.env.reset(**kwargs)
+        self.reset_rng = self.env.reset_rng
+        for _ in range(self.prefix):
+            obs, _, _, _, _ = self._advance(np.zeros(1))
+        return obs, dict(info, shared_holds=self.prefix, shared_kJ=self.env.work)
 
     def step(self, action):
         if not self.action_space.contains(np.asarray(action, dtype=np.float32)):
             raise ValueError("Invalid residual")
+        return self._advance(action)
+
+    def _advance(self, action):
         prev = self.env.work
         obs, old, done, trunc, info = self.env.step(self.scale * np.asarray(action))
         work = info["drive_kJ"] - prev
@@ -95,13 +110,61 @@ def evaluate(model, c, folder, soil):
     cfg = OmegaConf.merge(c, {"soil": soil})
     env = Protocol(cfg)
     obs, _ = env.reset(seed=c.seed)
-    for i in range(c.holds):
+    for i in range(env.decisions):
         a = model.predict(obs, deterministic=True)[0]
         obs, _, done, trunc, _ = env.step(a)
-        if trunc or done != (i == c.holds - 1):
+        if trunc or done != (i == env.decisions - 1):
             raise RuntimeError("Unexpected terminal state")
     pd.DataFrame(env.trace).to_csv(folder / f"{soil}.csv", index=False)
     return env.history[-1]
+
+
+def runtime(model):
+    """Actual SB3 values, including train frequency units."""
+    if model.train_freq.unit.value != "step":
+        raise ValueError("Expected step frequency")
+    return dict(
+        gamma=model.gamma,
+        batch_size=model.batch_size,
+        tau=model.tau,
+        learning_starts=model.learning_starts,
+        learning_rate=model.learning_rate,
+        ent_coef=model.ent_coef,
+        train_freq=model.train_freq.frequency,
+        gradient_steps=model.gradient_steps,
+    )
+
+
+def build_sac(c, env):
+    model = SAC(
+        c.train.policy,
+        env,
+        seed=c.seed,
+        device=c.train.device,
+        buffer_size=c.train.buffer_size,
+        **c.sac,
+    )
+    if runtime(model) != dict(c.sac):
+        raise ValueError("Instantiated SAC differs from configuration")
+    return model
+
+
+def save_boundary(folder, model, env, c):
+    # SB3 auto-resets after terminal. Recreate that reset from its *entry* state.
+    model.save(folder / "model.zip")
+    model.save_replay_buffer(folder / "buffer.pkl")
+    torch.save(
+        (
+            random.getstate(),
+            np.random.get_state(),
+            torch.get_rng_state(),
+            env.reset_rng,
+            env.action_space.np_random.bit_generator.state,
+        ),
+        folder / "rng.pt",
+    )
+    (folder / "protocol.json").write_text(json.dumps(OmegaConf.to_container(c, resolve=True)))
+    (folder / "runtime.json").write_text(json.dumps(runtime(model), indent=2))
 
 
 def restore(folder, env, c):
@@ -112,14 +175,24 @@ def restore(folder, env, c):
     model = SAC.load(folder / "model.zip", env=env, device=c.train.device)
     model.load_replay_buffer(folder / "buffer.pkl")
     # Only restore locally created, trusted run files.
-    py, np_state, state = torch.load(folder / "rng.pt", weights_only=False)
+    if runtime(model) != dict(c.sac) or c.train.device != "cpu":
+        raise ValueError("Unverified runtime or device")
+    py, np_state, state, before_reset, action_rng = torch.load(
+        folder / "rng.pt", weights_only=False
+    )
     random.setstate(py)
     np.random.set_state(np_state)
     torch.set_rng_state(state)
+    # Clear the pending reseed from SAC.load before the next automatic reset.
+    model.get_env()._seeds = [None]
+    env.unwrapped.np_random.bit_generator.state = before_reset
+    env.action_space.np_random.bit_generator.state = action_rng
     return model
 
 
 def train(c, resume=None):
+    if c.full:
+        raise RuntimeError("L27 HOLD pending Gate 2 and an approved frozen plant")
     runlog.set_global_seed(c.seed)
     torch.set_num_threads(1)
     env = Protocol(c)
@@ -129,18 +202,15 @@ def train(c, resume=None):
         model = restore(resume, env, c)
         series = json.loads((resume / "progress.json").read_text())
     else:
-        model = SAC(
-            c.train.policy,
-            env,
-            seed=c.seed,
-            device=c.train.device,
-            buffer_size=c.train.buffer_size,
-            **c.sac,
-        )
+        model = build_sac(c, env)
     block = c.block if c.full else c.pilot_cycles
     total = c.cycles if c.full else c.pilot_cycles
-    start = model.num_timesteps // c.holds
-    if total % block or start >= total or model.num_timesteps != len(series) * block * c.holds:
+    start = model.num_timesteps // env.decisions
+    if (
+        total % block
+        or start >= total
+        or model.num_timesteps != len(series) * block * env.decisions
+    ):
         raise ValueError("Invalid or finished checkpoint")
     run = runlog.start_run("j1_protocol", c, c.seed)
     print(run.dir, flush=True)
@@ -148,16 +218,11 @@ def train(c, resume=None):
     for end in range(start + block, total + 1, block):
         folder = run.dir / f"episode_{end:04d}"
         folder.mkdir()
-        model.learn(total_timesteps=block * c.holds, reset_num_timesteps=False)
-        assert model.num_timesteps == end * c.holds and len(env.history) == block
+        model.learn(total_timesteps=block * env.decisions, reset_num_timesteps=False)
+        assert model.num_timesteps == end * env.decisions and len(env.history) == block
         pd.DataFrame(env.history).to_csv(folder / "training.csv", index=False)
         env.history.clear()
-        model.save(folder / "model.zip")
-        model.save_replay_buffer(folder / "buffer.pkl")
-        torch.save(
-            (random.getstate(), np.random.get_state(), torch.get_rng_state()), folder / "rng.pt"
-        )
-        (folder / "protocol.json").write_text(json.dumps(OmegaConf.to_container(c, resolve=True)))
+        save_boundary(folder, model, env, c)
         reloaded = restore(folder, Protocol(c), c)
         np.testing.assert_array_equal(
             model.predict(obs, deterministic=True)[0], reloaded.predict(obs, deterministic=True)[0]

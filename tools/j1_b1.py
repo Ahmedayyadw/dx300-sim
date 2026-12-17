@@ -69,7 +69,15 @@ def replay(job):
             lo, hi = F.relief_limits(q, p)
             clipped.append(request - np.clip(request, lo[1], hi[1]))
             sensor.append([F.spring_torque(q, v, u, w, model)[1] for model in (raw, p)])
-        a, b = np.mean(sensor, axis=0)
+        grid = t[i : i + stride + 1]
+        b, a = trapezoid(sensor, grid, axis=0) / (grid[-1] - grid[0])
+        if hasattr(ctrl, "applied"):
+            for model, command in [(ctrl, request), (shadow, other)]:
+                delivered = [
+                    np.clip(command, *[u[1] for u in F.relief_limits(y[:4], p)])
+                    for y in states[i : i + stride + 1]
+                ]
+                model.applied(command, trapezoid(delivered, grid) / (grid[-1] - grid[0]))
         ctrl.measured(a)
         shadow.measured(b)
         delta.append(a - b)
@@ -101,6 +109,7 @@ if __name__ == "__main__":
     cfg.variants = ["baseline"]
     cfg.openblas_num_threads = os.getenv("OPENBLAS_NUM_THREADS")
     output = {None: "b1_default", "1": "b1"}[cfg.openblas_num_threads]
+    output += "_v2"
     cfg.out_csv = f"rl/j1_{output}.csv"
     cfg.ctrl.type = "paired"
     cfg.moves = stress_moves()

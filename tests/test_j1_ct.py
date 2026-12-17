@@ -6,9 +6,9 @@ from tools.j1_checks import setup
 from tools.j1_ct import ComputedBoom
 
 
-def test_moving_reference_inverse_dynamics():
+def test_legacy_preview_inverse_dynamics():
     p, ref, pd, sim = setup("24_flex8dof_cycle_fast", 275)
-    ctrl = ComputedBoom(pd, ref, sim.dt)
+    ctrl = ComputedBoom(pd, ref, sim.dt, legacy_preview=True)
     t = ctrl.times[0]
     q, v = ref(t)
     x = np.r_[q, v, q, v]

@@ -28,11 +28,14 @@ class CycleEnv(gym.Env):
         self.base = C.setup(**c.plant)
         self.base["elastic_gradient"] = True
         self.base["relief_swing"] = settings.swing_bar[0] * 1e5
+        if cfg.get("supply") is not None:
+            self.base["supply"] = dict(cfg.supply)
         self.pd = Y.CyclePD(self.base, **c.controller)
         r = c.reference
         self.ref = Y.Reference(
             OmegaConf.to_container(c.waypoints), np.array(r.vmax), np.array(r.amax), r.dwell
         )
+        self.scales = np.r_[np.full(4, np.pi), r.vmax]
         self.dt = c.sim.dt
         self.n = round(self.ref.T / self.dt)
         fine = min(settings.fine_s)
@@ -40,21 +43,28 @@ class CycleEnv(gym.Env):
         if not np.isclose(self.samples * fine, self.dt):
             raise ValueError("Sampling grid must divide command interval")
         self.action_space = gym.spaces.Box(-1.0, 1.0, (1,), np.float32)
-        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (26,), np.float32)
+        self.observation_space = gym.spaces.Box(-1.0, 1.0, (16,), np.float32)
         self.i = self.n
 
     def obs(self):
         q, v = self.ref(self.i * self.dt)
-        return np.r_[self.x, q, v, self.i / self.n, self.payload / C.PAYLOAD_FULL_KG].astype(
-            np.float32
-        )
+        # Same joint signals and present reference as L26. No payload or oil states.
+        return np.tanh(np.r_[self.x[:8], q, v] / np.tile(self.scales, 2)).astype(np.float32)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
+        self.reset_rng = self.np_random.bit_generator.state
         self.i = 0
         self.soil = B.SoilContact(self.cfg.soil)
         self.payload = self.ref.segments[0]["payload"]
         q, _ = self.ref(0.0)
+        q = q.copy()
+        span = self.cfg.initial_boom_span_rad
+        if not np.isfinite(span) or span < 0:
+            raise ValueError("Invalid initial angle span")
+        if span:
+            q[1] += self.np_random.uniform(-span, span)
+            F.kvec(q, dict(self.base, strict_geometry=True))
         p = C.with_payload(self.base, self.payload)
         u = q + np.linalg.solve(F.kvec(q, p), D.G(q, p["P"]))
         self.x = np.r_[q, np.zeros(4), u, np.zeros(4)]
@@ -78,11 +88,11 @@ class CycleEnv(gym.Env):
         p = C.with_payload(p, self.payload)
         if not dig:
             lo, hi = F.relief_limits(self.x[:4], p)
-            base = self.pd.boom(self.x, qr, vr, p)
+            base = self.pd.boom(self.x, qr, vr, self.base)
             request = residual(base, float(a[0]), lo[1], hi[1])
 
         def command(t, x, pp):
-            tau = self.pd.actuator_loop(t, x, pp, self.ref)
+            tau = self.pd.actuator_loop(t, x, self.base, self.ref)
             if not dig:
                 tau[1] = request
             return tau
@@ -98,8 +108,7 @@ class CycleEnv(gym.Env):
             rtol=self.cfg.rtol,
             atol=self.cfg.atol,
         )
-        if not sol.success or not np.isfinite(sol.y).all():
-            raise RuntimeError(sol.message)
+        C.check_solution(sol, t[1:])
         X = np.vstack([self.x, sol.y.T])
         power = []
         peak = 0.0
