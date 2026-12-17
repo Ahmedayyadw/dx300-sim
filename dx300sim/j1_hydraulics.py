@@ -3,7 +3,7 @@
 import numpy as np
 
 KGF_CM2_PA = 98066.5
-SWING_CRACK_PA = 275 * KGF_CM2_PA
+SWING_FULL_FLOW_TEST_PA = 275 * KGF_CM2_PA
 # Dimensional normalization only. The LCA brochure rates net power at 147 kW.
 POWER_REFERENCE_W = (494 / 60000) * (330 * KGF_CM2_PA)
 
@@ -28,14 +28,32 @@ def dispatch(flow, pressure, shaft_kw, max_lpm, efficiency):
     return q / ratio[..., None], kw / ratio
 
 
+def _limit_power(torque, power, budget):
+    """Diagnostic equal power ceiling. Small demands retain full torque at reversal."""
+    if power.sum() <= budget:
+        return torque.copy()
+    for count, watts in enumerate(np.sort(power)):
+        ceiling = budget / (len(power) - count)
+        if watts >= ceiling:
+            break
+        budget -= watts
+    return torque * np.divide(
+        ceiling, power, out=np.ones_like(power, dtype=float), where=power > ceiling
+    )
+
+
 def regulated_drive(torque, speed, shaft_kw, efficiency):
     """Power-only destroking approximation. Preserve opposing torque without recovery."""
-    if shaft_kw <= 0 or not 0 < efficiency <= 1:
+    if (
+        not np.isfinite([torque, speed]).all()
+        or not np.isfinite([shaft_kw, efficiency]).all()
+        or shaft_kw <= 0
+        or not 0 < efficiency <= 1
+    ):
         raise ValueError("Invalid engine or pump")
     watts = torque * speed
     capacity = 1000 * shaft_kw * efficiency
-    fraction = capacity / max(capacity, np.maximum(watts, 0).sum())
-    return np.where(watts > 0, torque * fraction, torque)
+    return _limit_power(torque, np.maximum(watts, 0), capacity)
 
 
 def supply_state(q, speed, torque, p):
@@ -71,11 +89,17 @@ def supply_state(q, speed, torque, p):
     )
     if cfg.get("reject_shortfall", True) and np.any(flow - delivered > 1e-8):
         raise ValueError("Infeasible inlet flow or shaft power")
-    fraction = np.divide(delivered, flow, out=np.ones(4), where=flow > 0)
+    # Flow allocation is a feasibility screen. The soft torque surrogate
+    # distributes its total power budget independently of branch flow.
+    limited = (
+        torque
+        if np.array_equal(flow, delivered)
+        else _limit_power(torque, power, shaft * cfg["efficiency"] * 1000)
+    )
     return dict(
         demand_lpm=flow,
         served_lpm=delivered,
         shaft_kw=shaft + auxiliary,
         pump_kw=shaft,
-        torque=np.where(power > 0, torque * fraction, torque),
+        torque=limited,
     )

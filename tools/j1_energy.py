@@ -14,7 +14,16 @@ from dx300sim import soil as S
 from tools.j1_checks import CFG, setup, start, write
 
 
-def storage(x, p):
+def ledger_drive(t, x, p, tau):
+    """Replay the recorded command through the plant's actual supply and loss law."""
+    replay = dict(p, tau_fn=lambda *_: tau)
+    power, loss = F.drive_power(t, x, replay)
+    return power, loss.sum(), F.actuator_torque(t, x, replay)
+
+
+def storage(x, p, *, conservative=True):
+    if conservative and p.get("sat") and p.get("relief_cap"):
+        raise ValueError("Clipped spring has no conservative quadratic storage law")
     q, v, u, w = x.reshape(4, 4)
     sn = np.sin(np.cumsum(q[1:]))
     z = p["z0"] + np.r_[0, np.cumsum(p["L"] * sn)[:-1]] + p["lc"] * sn
@@ -61,7 +70,7 @@ class Recorded:
 def cycle(case, controller=None):
     key, variant, setting = case
     p, ref, ctrl, sim = setup("24_flex8dof_cycle_fast", setting)
-    p.update(elastic_gradient=True, nominal_control=True)
+    p.update(elastic_gradient=True, nominal_control=True, strict_geometry=True)
     contact = B.SoilContact(key) if key != "none" else None
     if variant == "gamma":
         alternative(contact)
@@ -87,7 +96,7 @@ def cycle(case, controller=None):
     held = iter(recorder.commands)
     steps = []
     telemetry = []
-    log = contact.log if contact else []
+    log = iter(contact.log) if contact else None
     for i in range(0, len(t) - 1, m):
         k = i // m
         j = i + m
@@ -98,7 +107,7 @@ def cycle(case, controller=None):
         dig = ref.segment_at(t0 + 1e-9)["name"] == "dig"
         boom = Y.CyclePD.boom(ctrl, X[i], qr, vr, Y.controller_plant(pp)) if dig else next(held)
         ext = np.zeros(4)
-        load = log[k] if k < len(log) else {}
+        load = next(log) if dig and log is not None else {}
         if load:
             ext[1:] = B.kin(X[i, :4], p)[2].T @ [load["Fr"], load["Fz"]]
         jump = storage(X[i], pp) - storage(X[i], C.with_payload(p, h["payload"][i]))
@@ -124,10 +133,7 @@ def cycle(case, controller=None):
             tau = ctrl.actuator_loop(t[n], X[n], Y.controller_plant(pp), ref)
             if not dig:
                 tau[1] = boom
-            lo, hi = F.relief_limits(q, p)
-            applied = np.clip(tau, lo, hi)
-            loss = F.boom_losses(q, w[1], p) * w[1]
-            power = applied * w
+            power, loss, applied = ledger_drive(t[n], X[n], pp, tau)
             drive = power.copy()
             drive[1] -= loss
             damp = w @ p["B"] @ w + (w - v) @ p["D"] @ (w - v)
@@ -147,7 +153,9 @@ def cycle(case, controller=None):
             )
     assert next(held, None) is None
     data = np.array(telemetry).reshape(len(steps), m + 1, -1)
-    change = storage(X[-1], C.with_payload(p, h["payload"][-1])) - storage(X[0], p)
+    change = storage(X[-1], C.with_payload(p, h["payload"][-1])) - storage(
+        X[0], C.with_payload(p, h["payload"][0])
+    )
     soil = sum(a["soil_J"] for a in steps)
     mass = sum(a["mass_J"] for a in steps)
     if controller is None and key == "clay" and variant == "total" and setting == CFG.swing_bar[0]:

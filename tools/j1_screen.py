@@ -15,13 +15,30 @@ NET_KW = 147.0  # LCA brochure p12 SAE J1349. Optimistic all-to-pump ceiling.
 
 
 def demand(t, x, p):
+    return inspect_sample(t, x, p)[:2]
+
+
+def inspect_sample(t, x, p):
     if "supply" in p:
         raise ValueError("Screen unconstrained requests only")
     torque = F.actuator_torque(t, x, p)
     w = x[12:]
     ideal = dict(shaft_kw=NET_KW, efficiency=1.0, reject_shortfall=False)
     d = supply_state(x[:4], w, torque, dict(p, supply=ideal))
-    return d["demand_lpm"].sum(), np.maximum(torque * w, 0).sum() / 1000
+    flow = d["demand_lpm"]
+    kw = np.maximum(torque * w, 0) / 1000
+    # Hypothetical single common pressure, including makeup. No routing claim.
+    bar = np.divide(600 * kw, flow, out=np.zeros(4), where=flow > 0)
+    request = F.actuator_torque(t, x, dict(p, sat=False))
+    link = F.spring_torque(*x.reshape(4, 4), p)
+    lo, hi = F.relief_limits(x[:4], p)
+    return (
+        flow.sum(),
+        kw.sum(),
+        bar.max() * flow.sum() / 600,
+        np.any(request != torque),
+        max(link / np.where(link >= 0, hi, lo)),
+    )
 
 
 def screen(factor):
@@ -31,14 +48,25 @@ def screen(factor):
     data = []
 
     def record(t, x, p):
-        data.append((t, *demand(t, x, p)))
+        data.append((t, *inspect_sample(t, x, p)))
 
     env = CycleEnv(c, sample_observer=record)
     env.samples *= factor
     env.reset(seed=c.seed)
     while env.ref.segment_at(env.i * env.dt + 1e-9)["name"] == "dig":
         env.step([0])
-    t, flow, power = np.array(data).T
+    t, flow, power, common, clipped, ratio = np.array(data).T
+    print(
+        "hypothetical_common_peak_kw",
+        max(common),
+        "clipped_samples",
+        sum(clipped),
+        "peak_link_ratio",
+        max(ratio),
+    )
+    i = np.argmax(flow > 494)
+    if flow[i] > 494:
+        print("first_shortfall", data[i])
     print(
         "grid_s",
         env.dt / env.samples,

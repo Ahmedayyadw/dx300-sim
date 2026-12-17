@@ -18,3 +18,15 @@ def test_screen_inlet_sign_and_no_credit():
     p["tau_fn"] = lambda *_: np.where(w > 0, lo, hi)
     q2, p2 = demand(0, x, p)
     assert q2 == q1 and p2 == 0
+
+
+def test_pooled_manifold_and_clip():
+    from dx300sim import flex8dof as F
+    from tools.j1_screen import inspect_sample
+
+    p = F.params()
+    q = p["q0"]
+    p["tau_fn"] = lambda *_: 2 * F.relief_limits(q, p)[1]
+    x = np.r_[q, np.zeros(4), p["th0"], [0.4, 0.3, 0.25, 0.5]]
+    flow, positive, manifold, clipped, ratio = inspect_sample(0, x, p)
+    assert manifold >= positive > 0 and clipped and flow > 0 and ratio > 0
