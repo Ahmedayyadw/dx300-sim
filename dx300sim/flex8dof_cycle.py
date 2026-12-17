@@ -250,10 +250,17 @@ def phase_summary(h, ref):
         drive = integrate("power_kW",1)
         negative = integrate("power_kW",-1)
         loss = integrate("loss_kW",1) if "loss_kW" in h else None
+        def peak(values):
+            samples = np.abs(values[m])
+            if not samples.size:
+                return np.full(values.shape[1:],np.nan)
+            return np.ma.masked_invalid(samples).max(axis=0).filled(np.nan) if samples.ndim>1 else (
+                np.nanmax(samples) if np.isfinite(samples).any() else np.nan)
+
         out.append(dict(phase=s['name'], t_start=s['t_start'], duration=b-a, E_loss_kJ=loss,
                         payload=s['payload'],
-                        p_peak_bar=np.nanmax(np.abs(h['pressure_bar'][m]), axis=0),
-                        pins_peak_kN={k: float(np.nanmax(v[m])) for k, v in h['pins_kN'].items()},
+                        p_peak_bar=peak(h['pressure_bar']),
+                        pins_peak_kN={k: float(peak(v)) for k, v in h['pins_kN'].items()},
                         E_drive_kJ=drive, E_negative_kJ=negative, E_regen_kJ=negative))
     return out
 

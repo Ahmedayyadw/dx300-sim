@@ -4,6 +4,7 @@ import numpy as np
 
 KGF_CM2_PA = 98066.5
 SWING_CRACK_PA = 275 * KGF_CM2_PA
+# Dimensional normalization only. The LCA brochure rates net power at 147 kW.
 POWER_REFERENCE_W = (494 / 60000) * (330 * KGF_CM2_PA)
 
 
@@ -58,10 +59,13 @@ def supply_state(q, speed, torque, p):
     flow = np.abs(np.r_[speed[0] * p["Dm"] * p["ig"], velocity * area]) * 60000
     power = np.maximum(torque * speed, 0)
     bar = np.divide(0.6 * power, flow, out=np.zeros(4), where=flow > 0)
+    auxiliary = cfg.get("auxiliary_kw", 0.0)
+    if not np.isfinite(auxiliary) or auxiliary < 0:
+        raise ValueError("Invalid auxiliary load")
     delivered, shaft = dispatch(
         flow,
         bar,
-        cfg["shaft_kw"],
+        cfg["shaft_kw"] - auxiliary,
         min(cfg.get("max_lpm", np.inf), p["Q"] * 60000),
         cfg["efficiency"],
     )
@@ -71,6 +75,7 @@ def supply_state(q, speed, torque, p):
     return dict(
         demand_lpm=flow,
         served_lpm=delivered,
-        shaft_kw=shaft,
+        shaft_kw=shaft + auxiliary,
+        pump_kw=shaft,
         torque=np.where(power > 0, torque * fraction, torque),
     )

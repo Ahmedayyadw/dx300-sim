@@ -63,3 +63,34 @@ def test_supply_on_real_geometry_and_overrun():
 def test_supply_input(bad):
     with pytest.raises(ValueError):
         H.dispatch([1], [1], bad, 494, 1)
+
+
+def test_phase_without_samples_and_hold_jump():
+    t = np.array([0.0, 1.0, 2.0])
+    h = dict(
+        t=t,
+        power_kW=np.ones((3, 4)),
+        left_power_kW=np.full((2, 4), 3.0),
+        pressure_bar=np.ones((3, 4)),
+        pins_kN={},
+    )
+    ref = SimpleNamespace(
+        segments=[
+            dict(name="p", payload=0, t_start=a, t_end=b)
+            for a, b in [(0, 0.2), (0.2, 0.6), (0.6, 2.0)]
+        ]
+    )
+    summaries = Y.phase_summary(h, ref)
+    assert sum(s["E_drive_kJ"][0] for s in summaries) == pytest.approx(4.0)
+    assert np.isnan(summaries[1]["p_peak_bar"]).all()
+
+
+def test_drive_signed_overrun_high_speed():
+    p = F.params()
+    q = p["q0"]
+    p.update(boom_losses=True, tau_fn=lambda *_: F.relief_limits(q, p)[1])
+    x = np.r_[q, np.zeros(4), p["th0"], [0, 0.5, 0, 0]]
+    gross, loss = F.drive_power(0, x, p)
+    assert gross[1] > 0 and gross[1] - loss[1] < 0
+    p["supply"] = dict(shaft_kw=147.0, efficiency=1.0, auxiliary_kw=10.0, reject_shortfall=False)
+    assert F.drive_power(0, x, p)[0].sum() == pytest.approx(137000)

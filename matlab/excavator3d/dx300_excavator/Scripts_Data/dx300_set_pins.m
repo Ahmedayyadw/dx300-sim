@@ -12,6 +12,12 @@ G = Excavator_Pin_Locations_global('DX300 v3');
 S = struct('A1',G.Chassis.ToBoom,'A2',G.Chassis.ToBoomCyl,'B1',G.Boom.ToBoomCyl,'B2',G.Boom.ToStickCyl, ...
     'B3',G.Boom.ToStick,'C1',G.Stick.ToStickCyl,'C2',G.Stick.ToBucketCyl,'C3',G.Stick.ToBucketLinkage, ...
     'C4',G.Stick.ToBucket,'D1',G.Bucket.ToBucketLinkage,'D2',G.Bucket.ToCuttingEdge,'E1',G.Linkage.ToBucketCyl);
+% Optional ESTIMATED J1 exchange. Keep v3 defaults for historical commands.
+% Recompute extension commands relative to j1Zero before motion replay.
+if exist('j1MountFile','var')
+    [S,j1Zero] = j1_mounts(j1MountFile);
+    clear j1MountFile
+end
 yA1 = P.coordSys(1).transform.translation(2) + 0.120;      % swing axis at CAD y = -1.6 (BaseToChassis)
 zG  = P.coordSys(22).transform.translation(3);              % ground (BaseToGround)
 o = [yA1, zG + 1.85] - S.A1(:)';                            % sheet (x,y) -> CAD (y,z)
