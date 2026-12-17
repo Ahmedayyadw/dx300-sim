@@ -13,7 +13,18 @@ end
 if isfield(p,'boom_losses') && p.boom_losses           % boom friction + pump-flow limit
     tau(2) = tau(2) - boom_losses(q, thd(2), p);
 end
-qdd  = Mmat(q,p) \ (s - hvec(q,qd,p) - Gvec(q,p));
+if isfield(p,'elastic_gradient') && p.elastic_gradient
+    assert(~(isfield(p,'relief_cap') && p.relief_cap), 'Incompatible spring cap')
+    % K is diagonal and separable. Differentiate at fixed deflection.
+    % Use a wider stencil than the nested 1e-6 rad moment-arm difference.
+    e = 1e-5;
+    dK = diag(kvec(q+e,p)-kvec(q-e,p))/(2*e);
+    link = s - 0.5*dK.*(th-q).^2;
+else
+    link = s;
+end
+if isfield(p,'tau_ext'), link = link + p.tau_ext; end
+qdd  = Mmat(q,p) \ (link - hvec(q,qd,p) - Gvec(q,p));
 thdd = p.J \ (tau - p.B*thd - s);
 xd = [qd; qdd; thd; thdd];
 end

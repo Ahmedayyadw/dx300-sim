@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from dx300sim import flex8dof_dyn as fd
+from dx300sim import dx300_params as DP
 
 _TABS = {}   # arm/bucket cylinder tables, built once per process (pins are constants)
 
@@ -26,9 +27,9 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
     p['q3_lim_deg'] = (-160.0, -30.0); p['q4_lim_deg'] = (-145.0, 47.0)
     # bucket link (pivot -> cutting edge): 1.60 m placeholder (PH), used by Labs 15-20, B1 and P1;
     # 1.802 m IDENTIFIED from the ISO 6015 BOF in the Simscape model (3D-1, 16 Dec 2026), used by the J1 labs
-    p['L'] = np.array([6.245, 3.10, bucket_L]); p['lc'] = np.array([2.90, 1.30, 0.70])
+    p['L'] = np.array([DP.BOOM_LENGTH_OFFICIAL_M, 3.10, bucket_L]); p['lc'] = np.array([2.90, 1.30, 0.70])
     p['m'] = np.array([2330., 1050., 1120.]); p['Ic'] = p['m']*p['L']**2/12
-    p['cyl'] = np.array([[0.140*2**.5, 0.095*2**.5, 1.440, 0.80],
+    p['cyl'] = np.array([[0.140*2**.5, 0.095*2**.5, DP.LCA_STROKE_M, 0.80],
                          [0.150, 0.105, 1.755, 0.70],
                          [0.140, 0.090, 1.150, 0.50]])
     k = np.zeros(4)
@@ -77,6 +78,10 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
             vals = np.array([fn(v, p) for v in qq])
             _TABS[key] = (qq, vals[:, 0].copy(), vals[:, 1].copy())
     g.update(_TABS)
+    for table in _TABS.values():
+        for axis in table:
+            axis.flags.writeable = False
+    g["tab_signature"] = _pin_signature(g)
     p['P'] = fd.params_vector(p)
     p['q0'] = np.deg2rad([0, 30, -80, -60.])
     p['tau0'] = fd.G(p['q0'], p['P'])
@@ -130,12 +135,19 @@ def bucket_cyl(q4, p, e=1e-6):
     return L(d), (L(d + e) - L(d - e))/(2*e)
 
 
+def _pin_signature(g):
+    return tuple(tuple(g[k]) for k in ("B2","B3","C1","C2","C3","C4","D1","E1")) + (
+        g["q3_ref"], g["q4_ref"])
+
+
 def cyl_tab(j, qj, p):
     """Tabulated (length, moment arm) of the arm (j = 1) or bucket (j = 2) cylinder."""
     qq, L, a = p['pins_ab']['tab3' if j == 1 else 'tab4']
     if j not in (1, 2) or not math.isfinite(qj):
         raise ValueError("Invalid cylinder coordinate")
-    if not p.get("legacy_table", False) and (qj < qq[0] or qj > qq[-1] or
+    if _pin_signature(p["pins_ab"]) != p["pins_ab"]["tab_signature"]:
+        length, lever = (arm_cyl if j == 1 else bucket_cyl)(qj, p)
+    elif not p.get("legacy_table", False) and (qj < qq[0] or qj > qq[-1] or
             (j == 2 and qj > p["pins_ab"]["q4_ref"] + math.radians(40))):
         length, lever = (arm_cyl if j == 1 else bucket_cyl)(qj, p)
     else:
@@ -306,4 +318,7 @@ def forces(t, x, p):
     for j in range(3):
         for i in range(j, 3):
             R[j] += p['m'][i]*(acc[i] - np.array([0, 0, -p['g']]))
+    if "F_tip_ext" in p or "tau_ext" in p:
+        from dx300sim.flex8dof_pins import soil_tip_force
+        R[:, [0, 2]] -= soil_tip_force(x, p)
     return s, F, pr, dps, R

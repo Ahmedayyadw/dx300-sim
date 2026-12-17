@@ -138,17 +138,47 @@ def main(out):
             "bucket_over_m",
         ],
     ).to_csv(out / "j1_fold.csv", index=False)
+    plot_cases(results, cases, out / "j1_inverse.pdf")
+
+
+def ground_nodes(rows, key, model):
+    row = rows[(rows.case == key) & (rows.dimension == "L")]
+    if len(row) != 1:
+        raise ValueError(f"Expected one ground reach for {key}")
+    q = np.deg2rad(row[["boom_deg", "arm_deg", "bucket_deg"]].to_numpy(float)[0])
+    nodes = model.foot + np.r_[0, np.cumsum(model.links * np.exp(1j * np.cumsum(q)))]
+    if abs(nodes[-1] - row.model_m.item()) > 1e-8 or not np.isfinite(nodes).all():
+        raise ValueError(f"Inconsistent saved ground pose for {key}")
+    return nodes
+
+
+def saved_cases():
+    m = j1()
+    x = pd.read_csv("rl/j1_fit.csv").set_index("parameter").candidate_m
+    return {
+        "J1": m,
+        "sheet screen": replace(m, closed=np.array(C["screen_closed"])),
+        "fit": replace(
+            m,
+            links=np.r_[m.links[:2], x.lip],
+            foot=complex(x.radius, x.height),
+            closed=x[["boom_closed", "arm_closed", "bucket_closed"]].to_numpy(),
+        ),
+        "LC5": academic(),
+    }
+
+
+def plot_cases(results, cases, path):
+    target = results[(results.case == "J1") & (results.dimension == "L")].LCA_m.item()
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
     for key, label in [
         ("J1", "Stroke screen"),
         ("sheet screen", "Sheet + old mounts"),
-        ("fit", "Calibration only"),
+        ("fit", "Rejected fit"),
     ]:
-        a = results[results.case == key]
+        a = results[results.case == key].set_index("dimension").loc[list(KEYS)]
         axes[0].plot(list(KEYS)[:5], (a.model_m - a.LCA_m).values[:5], "o-", label=label)
-        p = cases[key]
-        q = np.deg2rad(a.iloc[-1, 4:7].astype(float).to_numpy())
-        nodes = p.foot + np.r_[0, np.cumsum(p.links * np.exp(1j * np.cumsum(q)))]
+        nodes = ground_nodes(results, key, cases[key])
         axes[1].plot(nodes.real, nodes.imag, "o-", label=label)
     axes[0].axhline(0, color="k", lw=0.8)
     axes[0].set(
@@ -157,13 +187,19 @@ def main(out):
         xlabel="B and F excluded from fit",
     )
     axes[1].axhline(0, color="k", lw=0.8)
-    axes[1].scatter(target[-1], 0, marker="x", s=90, c="black", label="Manual L")
+    axes[1].scatter(target, 0, marker="x", s=90, c="black", label="Manual L")
     axes[1].set(
         title="Minimum ground reach", xlabel="Radius (m)", ylabel="Height (m)", aspect="equal"
     )
     axes[1].legend(frameon=False, fontsize=8)
-    fig.savefig(out / "j1_inverse.pdf", metadata={"CreationDate": None})
+    fig.savefig(path, metadata={"CreationDate": None})
+    plt.close(fig)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    if sys.argv[1] == "--from-saved":
+        out = Path(sys.argv[2])
+        out.mkdir(parents=True, exist_ok=False)
+        plot_cases(pd.read_csv("rl/j1_inverse.csv"), saved_cases(), out / "j1_inverse_v2.pdf")
+    else:
+        main(Path(sys.argv[1]))

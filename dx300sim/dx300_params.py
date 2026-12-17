@@ -22,11 +22,12 @@ BOOM_LENGTH_M = math.hypot(*D_REF_XY_M)                          # |AD|, about 6
 BOOM_LENGTH_OFFICIAL_M = 6.245   # S, M p.62
 BOOM_MASS_KG = 2330.0            # M p.14, p.66
 
-# --- Boom cylinders (official, Develon DX300LCA spec sheet sec. 8) ---
+# LCA stroke from LCA-BR. Frozen boom studies retain the 1.450 m LC-5/-7 value.
 N_CYL = 2
 BORE_M = 0.140
 ROD_M = 0.095
-STROKE_M = 1.450
-CLOSED_LENGTH_M = 2.010
+LCA_STROKE_M = 1.440
+STROKE_M = 1.450  # historical labs
+CLOSED_LENGTH_M = 2.010  # [CHECK] LC-5, unconfirmed for LCA
 EXTENDED_LENGTH_M = CLOSED_LENGTH_M + STROKE_M   # 3.460 m
 CYL_MASS_KG = 260.0

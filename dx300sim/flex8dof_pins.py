@@ -16,7 +16,7 @@ Soil (Lab 25): F_soil = external force on the bucket at the model tooth tip (r, 
 if given, else recovered exactly from p['tau_ext'] = [0, J^T F] (the generalised torques the dynamics use),
 so the cycle history (run_cycle -> _history) includes it without changes there. Its moments are already in
 the cylinder forces (spring torques of the dynamics); it adds to the main-pin forces C4 -> B3 -> A.
-Note: flex8dof.forces() 'resultant' (R) does not include F_soil (tests/test_l25_pins_soil.py).
+The support resultant excludes the external tooth load from the inertial demand.
 """
 import math
 
@@ -73,7 +73,11 @@ def pin_positions(q):
 
 
 def _u(a, b):
-    d = b - a; return d/np.linalg.norm(d)
+    d = b - a
+    length = np.linalg.norm(d)
+    if not np.isfinite(length) or length <= 1e-10:
+        raise ValueError("Degenerate pin vector")
+    return d/length
 
 
 def tip_jacobian(q, p):
@@ -112,10 +116,13 @@ def aligned_pins(q, p):
     c["D1"] = c["C4"] + r(k - arm - g["q4_ref"], np.subtract(g["D1"], g["C4"]))
     v = c["D1"] - c["C3"]
     d = np.linalg.norm(v)
-    if not abs(L_ROCKER - L_LINK) < d < L_ROCKER + L_LINK:
+    rocker = np.linalg.norm(np.subtract(g["E1"],g["C3"]))
+    link = np.linalg.norm(np.subtract(g["E1"],g["D1"]))
+    if not abs(rocker-link) < d < rocker+link:
         raise ValueError("Four-bar closure lost")
-    angle = np.arccos((L_ROCKER**2 + d * d - L_LINK**2) / (2 * d * L_ROCKER))
-    candidates = [c["C3"] + L_ROCKER * r(s * angle, v / d) for s in (-1, 1)]
+    cosine = (rocker**2 + d*d - link**2)/(2*d*rocker)
+    angle = np.arccos(np.clip(cosine,-1,1))
+    candidates = [c["C3"] + rocker*r(s*angle,v/d) for s in (-1,1)]
     c["E1"] = min(candidates, key=lambda point: np.linalg.norm(point - c["E1"]))
     c["D2"] = c["C4"] + r(k, [p["L"][2], 0])
     return c
@@ -129,14 +136,17 @@ def pin_forces(t, x, p):
     q = x[:4]
     s, Fc, pr, dps, R = F.forces(t, x, p)
     _, _, _, _, acc = _accels(t, x, p)
-    pos = aligned_pins(q, p) if p.get("aligned_pins") else pin_positions(q)
+    pos = aligned_pins(q, p) if p.get("aligned_pins", True) else pin_positions(q)
     g = np.array([0.0, -p['g']])
     ma = [p['m'][i]*(acc[i][[0, 2]] - g) for i in range(3)]          # m (a - g) in (r, z)
     u_b = _u(pos['A2'], pos['B1']); F_B1 = Fc[0]*u_b                  # boom cylinders on the boom
     u_a = _u(pos['B2'], pos['C1']); F_C1 = Fc[1]*u_a; F_B2 = -F_C1     # arm cylinder on arm / on boom
     u_k = _u(pos['C2'], pos['E1'])                                      # bucket cylinder, rod at E1
     u_r = _u(pos['C3'], pos['E1']); u_l = _u(pos['D1'], pos['E1'])
-    f = np.linalg.solve(np.column_stack([u_r, u_l]), -Fc[2]*u_k)        # node E1: f_r u_r + f_l u_l + F u_k = 0
+    matrix = np.column_stack([u_r, u_l])
+    if np.linalg.cond(matrix) >= 1e8:
+        raise ValueError("Singular bucket force transmission")
+    f = np.linalg.solve(matrix, -Fc[2]*u_k)        # node E1: f_r u_r + f_l u_l + F u_k = 0
     F_D1 = -f[1]*u_l; F_C3 = -f[0]*u_r; F_C2 = -Fc[2]*u_k
     F_s = soil_tip_force(x, p)
     R_C4 = ma[2] - F_D1 - F_s

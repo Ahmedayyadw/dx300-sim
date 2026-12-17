@@ -155,9 +155,11 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None, stiff_bo
             p = dict(p)
             if seg['name'] == 'dig':
                 p['tau_ext'] = soil.step(x, ref(t0)[1], p, dt)
+                p['F_tip_ext'] = soil.F_tip.copy()
                 p = C.with_payload(p, soil.m_s); p['tau_fn'] = tau_fn; p['tau_ext'] = p.get('tau_ext')
             else:
                 p.pop('tau_ext', None)
+                p.pop('F_tip_ext', None)
         qr, qdr = ref(t0)
         u['boom'] = None if seg['name'] in stiff_boom else ctrl.boom(x, qr, qdr, p)
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',

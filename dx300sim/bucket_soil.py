@@ -41,6 +41,11 @@ def kin(q, p):
     return tip, piv, J
 
 
+def cutting_vector(u, drag, normal):
+    """Local travel basis. Rotate inward travel CCW to point down on a level cut."""
+    return -drag*u + normal*np.array([-u[1],u[0]])
+
+
 def dig_forces(ref, p, soil_key, width=S.BUCKET_WIDTH_M, dt=0.01, seg_name="dig"):
     """Force profile along the reference dig segment of a Lab 21 cycle.Reference."""
     soil = S.SOILS[soil_key]
@@ -64,7 +69,7 @@ def dig_forces(ref, p, soil_key, width=S.BUCKET_WIDTH_M, dt=0.01, seg_name="dig"
         V = min(V + width*d*sp*dt, BUCKET_CAPACITY_M3); m_s = soil.rho*V
         r = S.fee_force(d, alpha_c, soil, width)
         n_down = np.array([0.0, -1.0])
-        F_cut = -r['H']*u + r['V']*n_down
+        F_cut = cutting_vector(u, r['H'], r['V'])
         F_w = m_s*S.G*n_down                                       # reported; enters through G(q, m_s)
         F_in = -m_s*a
         F_fr = -math.tan(math.radians(soil.delta_deg))*m_s*S.G*u if d > 0 else np.zeros(2)
@@ -102,8 +107,14 @@ class SoilContact:
     falls back to the reference tip velocity when the bucket is stalled, so the resistance never pushes the
     bucket backwards (it only opposes the commanded digging motion)."""
 
-    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M, *, soil=None):
+    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M, *, soil=None, penetration_pa=None):
+        self.penetration_pa = SIGMA_PEN_PA.get(soil_key, penetration_pa) if penetration_pa is None else penetration_pa
+        if self.penetration_pa is None or not np.isfinite(self.penetration_pa) or self.penetration_pa<0:
+            raise ValueError("Specify penetration_pa for a custom soil")
+        if soil is None and soil_key not in S.SOILS:
+            raise ValueError("Unknown soil")
         self.key, self.soil, self.width = soil_key, soil or S.SOILS[soil_key], width
+        S.fee_force(0,45,self.soil,width)
         self.al, self.dp, self.P = fee_table(self.soil, width)
         self.z_surf = None; self.V = 0.0; self.v_prev = None; self.log = []
 
@@ -112,29 +123,40 @@ class SoilContact:
         return self.soil.rho*self.V
 
     def fee(self, d, alpha):
-        i = int(np.clip(round(alpha - self.al[0]), 0, len(self.al) - 1))
-        j = min(d/(self.dp[1] - self.dp[0]), len(self.dp) - 1.001); j0 = int(j); f = j - j0
-        return (1 - f)*self.P[i, j0] + f*self.P[i, j0 + 1]
+        if not np.isfinite([d,alpha]).all() or not self.al[0]<=alpha<=self.al[-1] or d<0:
+            raise ValueError("Invalid depth or rake")
+        if d>self.dp[-1]:
+            return S.fee_force(d,alpha,self.soil,self.width)["P"]
+        i = int(round(alpha-self.al[0]))
+        value = np.interp(d,self.dp,self.P[i])
+        if not np.isfinite(value) or value<0:
+            raise ValueError("Inadmissible wedge")
+        return value
 
     def step(self, x, qd_ref, p, dt):
+        if dt<=0 or not np.isfinite(np.r_[x,qd_ref,dt]).all():
+            raise ValueError("Expected finite state and positive step")
         q, qd = x[:4], x[4:8]
         tip, piv, J = kin(q, p)
         if self.z_surf is None:
             self.z_surf = tip[1]
         v = J @ qd[1:4]; v_ref = J @ qd_ref[1:4]
-        u = v if np.linalg.norm(v) > 0.05 else v_ref
-        u = u/np.linalg.norm(u) if np.linalg.norm(u) > 1e-6 else np.array([-1.0, 0.0])
+        u = v if np.linalg.norm(v) > 1e-12 else v_ref
+        u = u/np.linalg.norm(u) if np.linalg.norm(u) > 1e-12 else np.array([-1.0, 0.0])
         a = (v - self.v_prev)/dt if self.v_prev is not None else np.zeros(2); self.v_prev = v
         d = max(self.z_surf - tip[1], 0.0)
-        self.V = min(self.V + self.width*d*float(np.linalg.norm(v))*dt, BUCKET_CAPACITY_M3)
+        # ESTIMATED swept volume projected onto commanded cut. No fill at dwell or reverse.
+        speed = np.linalg.norm(v_ref)
+        forward = max(0.,float(v@v_ref)/speed) if speed>1e-9 else 0.
+        self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
         bl = (piv - tip)/np.linalg.norm(piv - tip)
         alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1)))); alpha_c = min(max(alpha, 10.0), 90.0)
         Pc = self.fee(d, alpha_c) if d > 0 else 0.0
         de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)
-        F_cut = -Pc*math.sin(ar + de)*u + Pc*math.cos(ar + de)*np.array([0.0, -1.0])
+        F_cut = cutting_vector(u, Pc*math.sin(ar + de), Pc*math.cos(ar + de))
         F_w = self.m_s*S.G*np.array([0.0, -1.0]); F_in = -self.m_s*a
         F_fr = -math.tan(de)*self.m_s*S.G*u if d > 0 else np.zeros(2)
-        F_pen = -SIGMA_PEN_PA[self.key]*TEETH_AREA_M2*u if d > 0 else np.zeros(2)
+        F_pen = -self.penetration_pa*TEETH_AREA_M2*u if d > 0 else np.zeros(2)
         # the soil weight and inertia enter the closed loop as bucket payload mass (run_cycle updates the
         # payload to m_s every control step); an explicit -m_s*a from the previous step's acceleration,
         # held over the next step, is an unstable algebraic loop (first Lab 25 stiff-dig run, 15 Dec 2026)
