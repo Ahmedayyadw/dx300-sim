@@ -24,26 +24,8 @@ def positions(q, p):
 
 def aligned(q, p):
     """Keep secondary lever vectors local to the joint used by the plant."""
-    b, a, k = np.cumsum(q[1:])
-    B, A, _ = p["L"]
-    g = p["pins_ab"]
-    ref = P.REF["boom"]
-    arm = ref + g["q3_ref"]
-    r = P._rot
-    c = dict(A=np.zeros(2), A2=p["Bpin"], B1=r(b - p["thref"], p["Cref"]), B3=r(b, [B, 0]))
-    c["C4"] = c["B3"] + r(a, [A, 0])
-    c["B2"] = c["B3"] + r(b - ref, np.subtract(g["B2"], g["B3"]))
-    c["C1"] = c["B3"] + r(a - arm, np.subtract(g["C1"], g["B3"]))
-    for key in ("C2", "C3", "E1"):
-        c[key] = c["C4"] + r(a - arm, np.subtract(g[key], g["C4"]))
-    c["D1"] = c["C4"] + r(k - arm - g["q4_ref"], np.subtract(g["D1"], g["C4"]))
-    v = c["D1"] - c["C3"]
-    d = np.linalg.norm(v)
-    if not abs(P.L_ROCKER - P.L_LINK) < d < P.L_ROCKER + P.L_LINK:
-        raise ValueError("Four-bar closure lost")
-    angle = np.arccos((P.L_ROCKER**2 + d * d - P.L_LINK**2) / (2 * d * P.L_ROCKER))
-    candidates = [c["C3"] + P.L_ROCKER * r(s * angle, v / d) for s in (-1, 1)]
-    c["E1"] = min(candidates, key=lambda point: np.linalg.norm(point - c["E1"]))
+    c = P.aligned_pins(q, p)
+    del c["D2"]
     c = {key: value + [p["r0"], p["z0"]] for key, value in c.items()}
     c["tip"] = F.tip(q, p)
     return {key: np.array([x * np.cos(q[0]), x * np.sin(q[0]), z]) for key, (x, z) in c.items()}

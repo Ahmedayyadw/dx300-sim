@@ -72,6 +72,8 @@ def params(relief=True, foot=(0.120, 1.85), bucket_L=1.60):
     if not _TABS:
         for key, fn, ref in (('tab3', arm_cyl, g['q3_ref']), ('tab4', bucket_cyl, g['q4_ref'])):
             qq = ref + np.radians(np.arange(-100.0, 100.0001, 0.05))
+            if key == "tab4":
+                qq = qq[qq <= np.deg2rad(p["q4_lim_deg"][1])]  # beyond here the linkage can open
             vals = np.array([fn(v, p) for v in qq])
             _TABS[key] = (qq, vals[:, 0].copy(), vals[:, 1].copy())
     g.update(_TABS)
@@ -118,6 +120,8 @@ def bucket_cyl(q4, p, e=1e-6):
 
     def L(d):
         D = C4 + _rot(d, D1 - C4); v = D - C3; dd = float(np.linalg.norm(v))
+        if not abs(l1-l2) < dd < l1+l2:
+            raise ValueError("Bucket four-bar cannot close or is singular")
         a = (l1**2 - l2**2 + dd**2)/(2*dd); h = math.sqrt(max(l1**2 - a**2, 0.0))
         m = C3 + a*v/dd; n = np.array([-v[1], v[0]])/dd
         E = min((m + h*n, m - h*n), key=lambda c: float(np.linalg.norm(c - E1)))
@@ -129,7 +133,19 @@ def bucket_cyl(q4, p, e=1e-6):
 def cyl_tab(j, qj, p):
     """Tabulated (length, moment arm) of the arm (j = 1) or bucket (j = 2) cylinder."""
     qq, L, a = p['pins_ab']['tab3' if j == 1 else 'tab4']
-    return float(np.interp(qj, qq, L)), float(np.interp(qj, qq, a))
+    if j not in (1, 2) or not math.isfinite(qj):
+        raise ValueError("Invalid cylinder coordinate")
+    if not p.get("legacy_table", False) and (qj < qq[0] or qj > qq[-1] or
+            (j == 2 and qj > p["pins_ab"]["q4_ref"] + math.radians(40))):
+        length, lever = (arm_cyl if j == 1 else bucket_cyl)(qj, p)
+    else:
+        length, lever = float(np.interp(qj, qq, L)), float(np.interp(qj, qq, a))
+    if p.get("strict_geometry"):
+        lo, hi = p[f"q{j+2}_lim_deg"]
+        x = length - p["pins_ab"][f"L{j+2}_closed"]
+        if not (lo <= math.degrees(qj) <= hi and -1e-9 <= x <= p["cyl"][j, 2]+1e-9 and lever < -1e-8):
+            raise ValueError("Outside connected stroke or singular lever")
+    return length, lever
 
 
 def cyl_arms(q, p):
@@ -142,6 +158,8 @@ def cyl_arms(q, p):
 def kvec(q, p):
     k = p['k'].copy(); b, r, s, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*r**2
     L, arm = boom_cyl(q[1], p)
+    if p.get("strict_geometry") and not (-1e-9 <= L-p["Lclosed"] <= s+1e-9 and arm > 1e-8):
+        raise ValueError("Boom outside connected stroke or singular")
     x = min(max(L - p['Lclosed'], 0.0), s)
     k[1] = p['beta']*(AA**2/(AA*x + p['Vh']) + AB**2/(AB*(s - x) + p['Vh']))*arm**2
     if p.get('arm_bucket_pins'):
@@ -182,6 +200,8 @@ def boom_losses(q, thd, p):
     b, rr, _, _ = p['cyl'][0]; AA = math.pi/4*b**2; AB = AA - math.pi/4*rr**2
     r = abs(boom_cyl(q[1], p)[1]); v = r*thd
     tf = r*(p['Fc']*math.tanh(v/p['v_eps']) + p['cv']*v)
+    if r <= np.finfo(float).eps:
+        raise ValueError("Boom transmission singularity")
     w_hi, w_lo = p['Q']/AA/r, -p['Q']/AB/r
     tl = p['c_flow']*(thd - w_hi) if thd > w_hi else (p['c_flow']*(thd - w_lo) if thd < w_lo else 0.0)
     return tf + tl
@@ -239,6 +259,8 @@ def forces(t, x, p):
     qdd = dyn(t, x, p)[4:8]
     s = spring_torque(q, qd, th, thd, p)
     arms = cyl_arms(q, p)
+    if np.any(np.abs(arms) <= 1e-8):
+        raise ValueError("Cylinder force undefined at zero leverage")
     F = s[1:]/arms
     pr = np.empty(3)
     for i in range(3):

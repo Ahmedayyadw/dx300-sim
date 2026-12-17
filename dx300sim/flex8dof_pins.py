@@ -95,6 +95,32 @@ def soil_tip_force(x, p):
     return np.linalg.lstsq(tip_jacobian(x[:4], p).T, np.asarray(te[1:4], float), rcond=None)[0]
 
 
+def aligned_pins(q, p):
+    """J1 plant-consistent linkage in the boom-foot frame."""
+    b, a, k = np.cumsum(q[1:])
+    B, A, _ = p["L"]
+    g = p["pins_ab"]
+    ref = REF["boom"]
+    arm = ref + g["q3_ref"]
+    r = _rot
+    c = dict(A=np.zeros(2), A2=p["Bpin"], B1=r(b - p["thref"], p["Cref"]), B3=r(b, [B, 0]))
+    c["C4"] = c["B3"] + r(a, [A, 0])
+    c["B2"] = c["B3"] + r(b - ref, np.subtract(g["B2"], g["B3"]))
+    c["C1"] = c["B3"] + r(a - arm, np.subtract(g["C1"], g["B3"]))
+    for key in ("C2", "C3", "E1"):
+        c[key] = c["C4"] + r(a - arm, np.subtract(g[key], g["C4"]))
+    c["D1"] = c["C4"] + r(k - arm - g["q4_ref"], np.subtract(g["D1"], g["C4"]))
+    v = c["D1"] - c["C3"]
+    d = np.linalg.norm(v)
+    if not abs(L_ROCKER - L_LINK) < d < L_ROCKER + L_LINK:
+        raise ValueError("Four-bar closure lost")
+    angle = np.arccos((L_ROCKER**2 + d * d - L_LINK**2) / (2 * d * L_ROCKER))
+    candidates = [c["C3"] + L_ROCKER * r(s * angle, v / d) for s in (-1, 1)]
+    c["E1"] = min(candidates, key=lambda point: np.linalg.norm(point - c["E1"]))
+    c["D2"] = c["C4"] + r(k, [p["L"][2], 0])
+    return c
+
+
 def pin_forces(t, x, p):
     """In-plane (r, z) force vectors [N] at every pin, ON the part named first:
     'A' chassis->boom, 'B3' boom->arm, 'C4' arm->bucket (main pins); 'boom_cyl', 'arm_cyl', 'bkt_cyl'
@@ -103,7 +129,7 @@ def pin_forces(t, x, p):
     q = x[:4]
     s, Fc, pr, dps, R = F.forces(t, x, p)
     _, _, _, _, acc = _accels(t, x, p)
-    pos = pin_positions(q)
+    pos = aligned_pins(q, p) if p.get("aligned_pins") else pin_positions(q)
     g = np.array([0.0, -p['g']])
     ma = [p['m'][i]*(acc[i][[0, 2]] - g) for i in range(3)]          # m (a - g) in (r, z)
     u_b = _u(pos['A2'], pos['B1']); F_B1 = Fc[0]*u_b                  # boom cylinders on the boom
