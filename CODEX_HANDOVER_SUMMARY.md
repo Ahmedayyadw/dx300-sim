@@ -56,6 +56,8 @@ This table ends at the verified implementation. Use `git rev-parse HEAD` for the
 - `cdb7253478f3fcf99a341ee7909eed2aaaff4f70` fix(hydraulics): report strict_feasible as None when supply constraint is disabled
 - `92a2186cffed5dfdbc1d9f9f62d5234641f26db0` docs(handover): record retiming, provisional diesel baseline, gates and Claude handover
 - *(Branch `feat/round-04-closure` in `/home/ahmed/.gemini/antigravity/scratch/dx300-sim-r4`)*: `a70e179` (WP02), `522e6a2` (WP03/WP06), `538412f` (WP04), `d0b320f` (WP05), `6aab233` (WP01/WP07), `7283d4e` (WP09), `d1a8b22` (Round 4 tests), `72bae72` (Round 4 docs).
-- *(Branch `feat/round-06-controller-bench` in `/home/ahmed/.gemini/antigravity/scratch/dx300-sim-r6`)*: `7e29ac5` (R5-NEW-01 fix), `4f02c1f` (`PARTIAL_CONFLUENCE_ROUTING`), `6447c4d` (`CyclePID`), `d1636d6` (`tools/j1_ctrl_bench.py` + Round 6 tests). See `ROUND_06_ENGINEERING_REPORT.md` and `BASELINE_RELEASE_MANIFEST.md`.
+- *(Branch `feat/round-06-controller-bench` in `/home/ahmed/.gemini/antigravity/scratch/dx300-sim-r6`)*: `7e29ac5` (R5-NEW-01 fix), `4f02c1f` (`PARTIAL_CONFLUENCE_ROUTING`), `6447c4d` (`CyclePID`), `d1636d6` (`tools/j1_ctrl_bench.py` + Round 6 tests), `974f99d` (symmetric `integrate_chamber` fallback), `421c90c` (Round 6 reports/plots — **FROZEN**).
+- *(Branch `evidence/audits-and-consolidation`)*: `325ea4e` (43 files, `1.2 MB` under `audits/`).
+- *(Branch `chore/round-06-preservation`)*: `MASTER_REPOSITORY_STATUS.md`, `BRANCH_AND_WORKTREE_INVENTORY.csv`, `RESEARCH_DELIVERABLE_INDEX.csv`, `BASELINE_VERSION_HISTORY.md`, `CROSS_AGENT_HANDOVER.md`. All 7 dedicated branches pushed to `origin`; Draft PRs #42, #43, #44 created.
 
 See [CLAUDE_HANDOVER.md](CLAUDE_HANDOVER.md) and [INDEPENDENT_VERIFICATION_HANDOVER.md](INDEPENDENT_VERIFICATION_HANDOVER.md) for subsequent handovers.
