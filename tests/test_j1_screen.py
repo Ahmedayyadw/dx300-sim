@@ -1,0 +1,20 @@
+import numpy as np
+import pytest
+
+
+def test_screen_inlet_sign_and_no_credit():
+    from dx300sim import flex8dof as F
+    from tools.j1_screen import demand
+
+    p = F.params()
+    q = p["q0"]
+    lo, hi = F.relief_limits(q, p)
+    w = np.array([0.4, 0.3, -0.25, -0.5])
+    x = np.r_[q, np.zeros(4), p["th0"], w]
+    p["tau_fn"] = lambda *_: np.where(w > 0, hi, lo)
+    q1, p1 = demand(0, x, p)
+    assert p1 == pytest.approx(F.actuator_torque(0, x, p) @ w / 1000)
+    assert q1 > 494 and p1 > 147
+    p["tau_fn"] = lambda *_: np.where(w > 0, lo, hi)
+    q2, p2 = demand(0, x, p)
+    assert q2 == q1 and p2 == 0

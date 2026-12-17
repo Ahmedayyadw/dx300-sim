@@ -95,3 +95,41 @@ def test_unobservable_vertical_payload_freezes():
     c.prev = (q, 0, 0)
     c(np.r_[q, np.zeros(12)], 0, p)
     assert c.m_hat == C.PAYLOAD_FULL_KG
+
+
+def test_env_quadrature_matches_move():
+    p = C.setup(payload_kg=0, boom_losses=True)
+    env = E.FlexBoomEnv(payload_kg=0)
+    env.reset(seed=1, options={"start": 0.2, "target": 0.2})
+    u = 0.4
+    *_, info = env.step([u])
+    metrics, (t, states) = C.run_move(p, lambda *_: info["tau_cmd"], 0.2, 0.2, T=0.05)
+    assert env.energy_J == pytest.approx(1000 * metrics["E_mech_kJ"], rel=1e-9)
+    s = [F.spring_torque(*x.reshape(4, 4), p)[1] for x in states]
+    assert info["tau_cyl"] == pytest.approx(np.trapezoid(s, t) / 0.05)
+
+
+def test_custom_empty_bucket_and_unclipped_history():
+    p, ref, c, sim = setup("24_flex8dof_cycle_fast", 275)
+    p["m"][2] = 900.0
+    p.pop("bucket_empty_kg")
+    p = C.with_payload(C.with_payload(p, 150), 200)
+    assert p["m"][2] == 1100
+    p.update(sat=False, boom_losses=False)
+    x = np.r_[p["q0"], np.zeros(4), p["th0"], [0, 0.1, 0, 0]]
+    h = Y._history(np.array([0.0, 0.01]), np.array([x, x]), [2e6] * 2, [p, p], ref, c, 1)
+    np.testing.assert_allclose(h["power_kW"][:, 1], 200)
+    np.testing.assert_allclose(h["payload"], 200)
+
+
+def test_cycle_reset_and_dt_guard():
+    p = C.setup()
+    waypoints = [dict(name=k, q_deg=[0, 30, -80, -60], payload=0.0) for k in ("a", "b")]
+    ref = Y.Reference(waypoints, [1] * 4, [1] * 4, dwell=0.1)
+    c = Y.CycleADRC(p)
+    before = Y.run_cycle(p, ref, c)
+    c.z += 1
+    after = Y.run_cycle(p, ref, c)
+    np.testing.assert_array_equal(before["q"], after["q"])
+    with pytest.raises(ValueError, match="dt"):
+        Y.run_cycle(p, ref, Y.CycleLQR(p), dt=0.1)

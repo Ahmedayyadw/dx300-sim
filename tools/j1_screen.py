@@ -1,0 +1,65 @@
+"""Check accepted dig samples against optimistic pooled flow and net power bounds.
+
+Use both sides of held command changes. Do not feed the screening result back
+into the solver or count solver trial evaluations as trajectory observations.
+"""
+
+import numpy as np
+
+from dx300sim import flex8dof as F
+from dx300sim.j1_cycle_env import CycleEnv
+from dx300sim.j1_hydraulics import supply_state
+from tools.j1_protocol import config
+
+NET_KW = 147.0  # LCA brochure p12 SAE J1349. Optimistic all-to-pump ceiling.
+
+
+def demand(t, x, p):
+    if "supply" in p:
+        raise ValueError("Screen unconstrained requests only")
+    torque = F.actuator_torque(t, x, p)
+    w = x[12:]
+    ideal = dict(shaft_kw=NET_KW, efficiency=1.0, reject_shortfall=False)
+    d = supply_state(x[:4], w, torque, dict(p, supply=ideal))
+    return d["demand_lpm"].sum(), np.maximum(torque * w, 0).sum() / 1000
+
+
+def screen(factor):
+    c = config()
+    c.rtol /= factor**2
+    c.atol /= factor**2
+    data = []
+
+    def record(t, x, p):
+        data.append((t, *demand(t, x, p)))
+
+    env = CycleEnv(c, sample_observer=record)
+    env.samples *= factor
+    env.reset(seed=c.seed)
+    while env.ref.segment_at(env.i * env.dt + 1e-9)["name"] == "dig":
+        env.step([0])
+    t, flow, power = np.array(data).T
+    print(
+        "grid_s",
+        env.dt / env.samples,
+        "rtol",
+        c.rtol,
+        "t_end",
+        t[-1],
+        "peak_lpm",
+        flow.max(),
+        "peak_kW",
+        power.max(),
+        "drive_kJ",
+        env.work,
+    )
+    for label, values, limit in [("flow", flow, env.base["Q"] * 60000), ("power", power, NET_KW)]:
+        above = t[values > limit]
+        print(label, "first_above_s", above[0] if len(above) else None)
+    return env.x
+
+
+if __name__ == "__main__":
+    coarse = screen(1)
+    fine = screen(2)
+    print("max_end_angle_delta_rad", np.max(abs(fine[:4] - coarse[:4])))

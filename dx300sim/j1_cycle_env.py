@@ -21,7 +21,8 @@ def residual(base, a, lo, hi):
 class CycleEnv(gym.Env):
     """One 50 ms action per observation. Digging is common to all controllers."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, *, sample_observer=None):
+        self.sample_observer = sample_observer
         self.cfg = cfg
         c = OmegaConf.load(cfg.reference_file)
         settings = OmegaConf.load(cfg.settings_file)
@@ -113,6 +114,8 @@ class CycleEnv(gym.Env):
         power = []
         peak = 0.0
         for s, x in zip(t, X):
+            if self.sample_observer is not None:
+                self.sample_observer(s, x, p)
             if "peak_deg" in self.cfg:
                 lower, upper = F.relief_limits(x[:4], p)
                 link = F.spring_torque(*x.reshape(4, 4), p)
