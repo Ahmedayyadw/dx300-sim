@@ -5,7 +5,7 @@ models: []             # run dirs, e.g. [runs/20261210-124144_16_flex8dof_sac_s0
 eval:
   n_scenarios: 100
   scenario_seed: 123
-out_csv: rl/19_flex8dof_eval100.csv   # appended, one row per model
+out_csv: rl/19_flex8dof_eval100_v2.csv   # fresh path required
 hydra:
   run:
     dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}

@@ -59,11 +59,11 @@ def fee_force(depth_m, alpha_deg, soil, width_m=BUCKET_WIDTH_M, surcharge_pa=0.0
     N factors at that angle. depth <= 0 gives zero force (bucket out of the soil)."""
     if not np.isfinite([depth_m, alpha_deg, width_m, surcharge_pa, soil.rho, soil.c,
                         soil.phi_deg, soil.delta_deg, soil.ca]).all() or not (
-            0 < alpha_deg <= 90 and width_m > 0 and soil.rho > 0 and
+            0 < alpha_deg <= 90 and width_m >= 0 and soil.rho > 0 and
             min(soil.c, soil.ca, surcharge_pa) >= 0 and 0 <= soil.phi_deg < 90
             and 0 <= soil.delta_deg < 90 and isinstance(n_beta, (int,np.integer)) and n_beta>=2):
         raise ValueError("Invalid wedge inputs or beta grid")
-    if depth_m <= 0.0:
+    if depth_m <= 0.0 or width_m == 0:  # teeth-only isolation case
         return dict(P=0.0, H=0.0, V=0.0, beta_deg=float("nan"), N=(0.0, 0.0, 0.0, 0.0))
     a, ph, de = math.radians(alpha_deg), math.radians(soil.phi_deg), math.radians(soil.delta_deg)
     best = None

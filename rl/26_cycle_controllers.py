@@ -25,7 +25,7 @@ from dx300sim import flex8dof_cycle as Y  # noqa: E402
 
 OUT = os.path.join(HERE, "26_cycle_controllers.csv")
 CTRLS = ("pd", "pd_dig", "lqr", "adrc", "lqr_dig", "adrc_dig")   # *_dig: stiff digging mode in the dig (L27)
-RELIEF, RELIEF_SWING = 323.6, 275.0
+
 
 
 def make(p, name, cfg):
@@ -60,7 +60,7 @@ def run(soil_key, name):
                F_soil_peak_kN=round(max((r['F_tot'] for r in lg), default=0.0)/1e3, 1),
                p_boom_bar=round(float(pk[0]), 1), p_arm_bar=round(float(pk[1]), 1), p_bucket_bar=round(float(pk[2]), 1),
                p_swing_bar=round(float(pk[3]), 1),
-               over_relief=int(max(pk[:3]) > RELIEF or pk[3] > RELIEF_SWING),
+               over_relief=int(max(pk[:3]) > p["relief"]/1e5 or pk[3] > p["relief_swing"]/1e5),
                track_boom_deg=round(float(trk[1]), 2), track_dig_boom_arm_bucket_deg=" / ".join(f"{v:.2f}" for v in trk_dig[1:]),
                dig_E_kJ=round(float(ph[0]['E_drive_kJ'].sum()), 1),
                cycle_E_kJ=round(float(sum(s['E_drive_kJ'].sum() for s in ph)), 1),

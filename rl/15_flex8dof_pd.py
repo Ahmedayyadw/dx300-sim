@@ -80,7 +80,7 @@ def main(cfg: DictConfig):
         summary[f"{lab}_E_mean_kJ"] = float(np.mean([x["E_mech_kJ"] for x in r]))
         summary[f"{lab}_E_pump_mean_kJ"] = float(np.mean([x["E_pump_kJ"] for x in r]))
         summary[f"{lab}_p_max_bar"] = float(max(x["p_boom_max_bar"] for x in r))
-        summary[f"{lab}_over_relief_pct"] = 100*float(np.mean([x["p_boom_max_bar"] > relief_bar for x in r]))
+        summary[f"{lab}_over_relief_pct"] = 100*float(np.mean([max(x["p_boom_max_bar"], -x["p_boom_min_bar"]) > relief_bar for x in r]))
         summary[f"{lab}_R_max_kN"] = float(max(x["R_boomfoot_max_kN"] for x in r))
         summary[f"{lab}_buckettip_max_cm"] = float(max(x["err_buckettip_cm"] for x in r))
         summary[f"{lab}_arm_osc_max_deg"] = float(max(x["arm_osc_deg"] for x in r))

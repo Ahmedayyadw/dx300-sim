@@ -56,7 +56,10 @@ def load_sac(path):
             if not resid:
                 ctrl = "sac_plain"
             else:
-                ctrl = "sac_residual_w0.2" if r["run"] in W02 else "sac_residual_w0.05"
+                weight = float(r.get("w_energy", .2 if r["run"] in W02 else .05))
+                if weight not in (.05,.2):
+                    raise ValueError("Unexpected residual weight")
+                ctrl = f"sac_residual_w{weight:g}"
             rows.append(dict(controller=ctrl, seed=int(float(r["seed"])),
                              **{m: _f(r.get(m, "nan")) for m in METRICS}))
     return rows

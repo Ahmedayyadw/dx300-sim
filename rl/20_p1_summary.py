@@ -3,7 +3,7 @@
 Reads only result files already in the repo (no new simulation):
   rl/15d_flex8dof_pd_pins_new100.csv   economical PD, variant 'baseline' (full bucket)
   rl/19_flex8dof_eval100.csv           SAC models (plain / residual), 100 moves each
-  runs/runs.csv                        BC eval (Lab 17, latest 17_flex8dof_bc_eval row)
+  runs/runs.csv                        BC eval (Lab 17, pinned 17_flex8dof_bc_eval row)
 The residual energy weight is not stored in the Lab 19 csv, so the w_energy = 0.2 runs are listed
 below by run id (trained on the laptop, Dec 10-11). All other residual runs used the default 0.05.
 
@@ -32,6 +32,16 @@ B1 = {"LQR (Q = 3, 1)": "b1_lqr_new100_variants.csv", "ADRC (wc = 1.7)": "b1_adr
 PD_CSV, EVAL_CSV, SUFFIX, WITH_B1 = "15d_flex8dof_pd_pins_new100.csv", "19_flex8dof_eval100.csv", "", False
 
 
+BC_RUN = "20261215-125146_17_flex8dof_bc_eval_s0"
+
+
+def select_bc(rows):
+    match = [r for r in rows if r["run_id"] == BC_RUN]
+    if len(match)!=1:
+        raise ValueError("Expected one pinned BC evaluation")
+    return match[0]
+
+
 def groups():
     g = {k: [] for k in STYLE}
     pd = [r for r in csv.DictReader(open(os.path.join(HERE, PD_CSV)))
@@ -43,11 +53,11 @@ def groups():
         if r["total_steps"] != "100000":
             continue          # the 80k backup of residual seed 0 is not used
         k = "Plain SAC" if r["residual"] == "False" else (
-            "Residual SAC, w=0.2" if r["run"] in W02 else "Residual SAC, w=0.05")
+            "Residual SAC, w=0.2" if float(r.get("w_energy", .2 if r["run"] in W02 else .05)) == .2 else "Residual SAC, w=0.05")
         g[k].append(dict(err=float(r["err_mean_cm"]), p95=float(r["err_p95_cm"]),
                          miss=float(r["miss20_pct"]), E=float(r["E_mean_kJ"]), seed=r["seed"]))
-    bc = [r for r in csv.DictReader(open(os.path.join(ROOT, "runs", "runs.csv")))
-          if r["run_id"].endswith("17_flex8dof_bc_eval_s0")][-1]
+    with open(os.path.join(ROOT, "runs", "runs.csv"), newline="") as log:
+        bc = select_bc(csv.DictReader(log))
     m = json.loads(bc["metrics"])
     g["BC"].append(dict(err=m["err_mean_cm"], p95=m["err_p95_cm"], miss=m["miss20_pct"], E=m["E_mean_kJ"],
                         seed="0"))
