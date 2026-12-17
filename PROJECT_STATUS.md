@@ -1,5 +1,7 @@
 # Project status • 17 December 2026
 
+[17 December scientific corrections](docs/j1_corrections.md) · The strict clay run rejects at hold 17. Both solvers exceed 494 L/min at 0.900 s. No conventional baseline or validated savings.
+
 [17 December evidence review](docs/j1_evidence.md) · The J1 surrogate uses mixed inputs. L23 fails reach and depth. L27 pilots are preserved and L28 remains blocked.
 
 [17 December recovery report](docs/j1_recovery.md) · All three short pilots completed. Only seed 2 met the terminal check. L27 convergence and L28 remain open.

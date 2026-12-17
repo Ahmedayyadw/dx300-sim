@@ -1,5 +1,7 @@
 # Handover • 17 December 2026
 
+[17 December scientific corrections](docs/j1_corrections.md) · Resume from [the continuation summary](CODEX_HANDOVER_SUMMARY.md). Preserve all pilot results. Earlier training recommendations remain superseded.
+
 [17 December evidence review](docs/j1_evidence.md) · Resume at L23 and EXT-1. Hold full L27 pending the machine and attachment decision. The earlier training recommendation below is superseded.
 
 [17 December recovery report](docs/j1_recovery.md) · Resume with researcher-run L27 training. The three pilot archives are complete. Do not repeat them. See the commands, validation matrix and raw-data locations.

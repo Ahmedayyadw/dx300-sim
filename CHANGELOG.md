@@ -1,5 +1,7 @@
 # Changelog
 
+[17 December scientific corrections](docs/j1_corrections.md) · Reconciled 52 original defects and indexed 100 subsequent findings. Added validated software fixtures for gross power, pressure discharge, soil, dynamics, controls, diesel maps and diagnostics.
+
 [17 December evidence review](docs/j1_evidence.md) · Added the source register, stroke and v3 geometry checks, shared pump sensitivity, loader sampling analysis and versioned workbook. Baselines unchanged.
 
 [17 December recovery report](docs/j1_recovery.md) · Recovered all three L27 pilots, corrected secondary mount transforms, checked 12 nodes and isolated converter lag from interpolation in the original 3D-4 failures.

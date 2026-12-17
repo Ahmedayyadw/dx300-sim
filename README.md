@@ -1,5 +1,7 @@
 # DX300 front attachment simulation and controller benchmarks
 
+[17 December scientific corrections](docs/j1_corrections.md) · The current 18 s clay command exceeds pooled inlet flow. Treat older benchmark tables as historical. Full L27 is on hold.
+
 [17 December evidence review](docs/j1_evidence.md) · See the machine configuration audit, L23 envelope failures, pump limits, archived Simscape scores and measured loader sampling test.
 
 [17 December recovery report](docs/j1_recovery.md) · See the three L27 pilot comparisons, updated workbook and fixed-load Simscape timing study.

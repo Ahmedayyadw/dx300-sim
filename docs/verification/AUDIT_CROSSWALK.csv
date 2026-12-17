@@ -1,0 +1,101 @@
+finding_id,severity,topic,status,working_tree_evidence_or_remaining_check,audit_source
+W01-01,P0,Mixed geometry,Open,Need measured pin survey and independent envelope,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-02,P0,Branch and stroke,Partial,J1 enables strict_geometry. Global permissive paths remain,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-03,P0,Blade adhesion,Partial,soil.blade_components adds direct shear. Check against experiments,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-04,P1,Gradient moments,Partial,pitch_couples closes test_j1_moments planar fixture. Full trajectory and CAD checks open,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-05,P1,Held soil loads,Open,pitch_couples measures frozen torque mismatch. Need pose-dependent wrench replay,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-06,P1,Elastic derivative,Partial,Cubic length derivative and one-sided boundary probes. Defaults vary,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-07,P1,L23 identifiability,Open,Need additional independent geometry observations,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-08,P1,Mass properties,Open,Need measured inertia and cylinder distribution,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-09,P1,Model parity,Open,New Python spline requires mirrored trajectory comparison,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-10,P2,Contact on exit,Partial,bucket_soil exit guard is estimated. Refine contact steps,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-11,P2,Animation crash,Partial,np.degrees replaces missing math reference. See test_animation_draws_annotation,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W01-12,P2,Synthetic pins,Open,Need surveyed geometry and explicit applied couple,audits/comprehensive_verification/01_MECHANICAL_AUDIT.md
+W02-01,P0,Shared flow,Partial,j1_screen reports first shortfall. Demand remains infeasible,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-02,P1,Supply continuity,Partial,Power ceiling changed. Soft torque still cannot enforce displaced volume,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-03,P1,Relief energy,Partial,j1_energy rejects conservative clipped storage. Need relief dynamics,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-04,P1,Chamber pressure,Partial,j1_leak models isolated pair only,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-05,P1,Simscape defaults,Open,Need independent pump and valve parameter review,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-06,P2,Manifold pooling,Partial,j1_screen adds hypothetical common pressure diagnostic only,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-07,P2,Oil compliance,Open,Need measured beta and trapped volumes,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-08,P2,Relief units,Partial,SWING_FULL_FLOW_TEST_PA converted. Audit remaining defaults,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-09,P2,Friction asymmetry,Open,Need independent axis losses,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-10,P3,Oil thermal dynamics,Open,No temperature state in leakage heat calculation,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W02-11,P3,Fault physics and guards,Partial,j1_leak isolated. ML still uses synthetic artifacts,audits/comprehensive_verification/02_HYDRAULIC_AUDIT.md
+W03-01,P0,Engine dynamics,Partial,4621642 supplies shaft model. No measured map or coupled governor,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-02,P0,Engine provenance,Open,Need variant-specific torque and power evidence,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-03,P0,Hydraulic feasibility,Partial,See W02-01 and W02-02. No causal flow allocator,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-04,P1,Shaft losses,Partial,Common pressure diagnostic lacks measured valve losses,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-05,P1,Energy replay,Partial,ledger_drive replays supply and loss with payload endpoints and dig iterator. Refresh artifacts,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-06,P1,Conservative options,Partial,J1 enables gradient. Relief storage unresolved,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-07,P2,Work metrics,Partial,Negative work renamed. Check all reward and ledger conventions,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W03-08,P2,Fuel calibration,Open,OEM BSFC and auxiliary duty unavailable,audits/comprehensive_verification/03_ENERGY_DIESEL_AUDIT.md
+W04-01,P0,Adhesion vector,Partial,See W01-03 and test_face_adhesion,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-02,P1,Pin balance,Partial,pitch_couples closes test_j1_moments planar fixture. Full trajectory and CAD checks open,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-03,P1,Gradient smoothness,Partial,See W01-06. Repeat refinement,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-04,P1,Paper equations,Open,Need equation and bibliography revision,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-05,P2,Outward blade,Partial,See W01-10. Chord remains approximate,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-06,P2,Pair dead volume,Open,Need evidence for per-cylinder versus aggregate convention,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-07,P2,Roll inertia,Open,See W01-08,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-08,P2,Equation documentation,Open,Update after corrected model stabilizes,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-09,P2,L18 excitation,Open,Need excited swing comparison,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-10,P2,Global uncertainty,Open,No validated parameter distributions,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-11,P2,Fit rank,Open,See W01-07,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-12,P3,Transfer assumptions,Open,Need machine-specific friction and geometry,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-13,P3,Observer state,Open,Check reentry after stiff boom,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W04-14,P3,Soil refinement,Open,Need multi-step convergence on corrected contact,audits/comprehensive_verification/04_SCIENTIFIC_AUDIT.md
+W05-01,P1,L27 calibration,Partial,Provisional 432.65534 kJ / 0.03484073 rad RMS paired PD. Eligibility and feasibility review pending,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-02,P1,Input domain,Partial,Bulk modulus and payload checks added. Repeat adversarial solver cases,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-03,P1,Boundary gradient,Partial,See test_gradient_at_interior_stroke and spline knot regression,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-04,P2,Pressure extremes,Partial,J1 pressure ratio always measured in simulation. No dynamic relief,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-05,P2,Throttle stiffness,Open,Need solver refinement under saturation,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-06,P2,Grid events,Partial,Controller validates grid and event. Recheck other callers,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-07,P2,Link solver,Open,Need termination and quadrature comparison,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-08,P2,CI and packaging,Open,Local checks do not establish clean installation,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-09,P2,Performance,Open,Profile corrected derivative before long runs,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-10,P3,Pressure monitoring,Partial,J1 always computes simulated pressure ratio independently of peak_deg. See test_pressure_without_protocol,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-11,P3,Contact angle rounding,Open,Check interpolation sensitivity,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-12,P3,Power zero crossings,Open,Need split interval integration comparison,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-13,P3,Run provenance,Open,Audit historical runlog completeness,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-14,P3,Observation bounds,Partial,float32 bounds in flex8dof_env. See test_finite_observation_space,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W05-15,P4,Environment docs,Open,Verify links and dependency parity,audits/comprehensive_verification/05_SOFTWARE_NUMERICAL_AUDIT.md
+W06-01,P0,Eligibility baseline,Partial,See W05-01. matches_shared_load uses common dig. Historical results stale,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-02,P1,ADRC margins,Open,Recompute margins at corrected operating points,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-03,P1,Throttle feedback,Open,Need applied actuator feedback and saturation test,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-04,P1,SAC observability,Open,Assess clock and discount before training,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-05,P1,Residual action,Open,Need slew and smoothness tests,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-06,P1,Payload estimate,Open,Need conditioning and noise sweep,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-07,P1,P1 fairness,Open,Require common cohort and information set,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-08,P2,Computed torque lag,Open,Require matched delay comparison,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-09,P2,Dig scope,Open,Common dig still outside policy control,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-10,P2,L18 oracle,Open,Require nominal controller under perturbed plant,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-11,P2,Overpressure,Open,See W02-03,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W06-12,P3,Control hygiene,Partial,See W05-06. ADRC cleanup pending,audits/comprehensive_verification/06_CONTROLLER_AUDIT.md
+W07-01,P0,Negative work alias,Partial,E_regen_kJ removed from active runners and cycle output. E_negative_kJ has no recovery credit. Historical files retained,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-02,P1,Pump cap,Partial,See W02-01,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-03,P1,Hybrid fuel,Partial,See W03-01. No coupled hybrid or measured fuel baseline,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-04,P1,Recovery mass,Open,See W01-08,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-05,P2,Swing duty,Open,Need representative measured swing traces,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-06,P2,Battery life,Open,Need duty and chemistry specific degradation evidence,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-07,P2,Series hybrid viability,Open,Need charge-balanced paired fuel comparison,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W07-08,P3,R07 provenance,Open,Need source verification,audits/comprehensive_verification/07_HYBRID_ARCHITECTURE_AUDIT.md
+W08-01,P0,Synthetic waveforms,Partial,j1_leak supplies isolated responses. ml/synthetic.py still uses droop and pulse,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-02,P0,In-sample detection,Partial,d70c5a0 separates healthy training and calibration from independent synthetic holdout. External replay pending,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-03,P0,Load confounding,Partial,stress_sets adds healthy variations. No demonstrated isolation,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-04,P1,Friction confounding,Open,Need bidirectional diagnostic excitation,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-05,P1,Fault observability,Partial,Isolated chamber pressures only. Coupled sensors pending,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-06,P2,Decimation,Partial,resample_poly added. Batch latency remains,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-07,P2,Diagnostic metrics,Partial,Synthetic FPR and per-label recall. No fault isolation,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-08,P2,Sensor physics,Open,Need calibrated sensor dynamics,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-09,P3,ML governance,Partial,tests/test_j1_ml.py added. Run provenance incomplete,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W08-10,P2,Field provenance,Open,Require traced external dataset and machine logs,audits/comprehensive_verification/08_FAULT_DETECTION_AUDIT.md
+W09-01,P1,Conference draft,Open,Publication evidence matrix limits claims. Draft pending,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-02,P1,Writing plan,Open,Need reconcile README and manuscript,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-03,P1,Statistics,Open,Independent paired controller evidence missing,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-04,P1,P1 cohort,Open,See W06-07,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-05,P1,Parameter uncertainty,Open,See W04-10,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-06,P1,Field validation,Open,Experimental plan exists. No machine validation,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-07,P2,Stale figures,Open,Need regeneration on locked baseline,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-08,P2,Reproducibility,Open,Need clean independent replay,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-09,P2,Reviewer credibility,Open,Need independent artifact review,audits/comprehensive_verification/09_PUBLICATION_READINESS.md
+W09-10,P3,Publication metadata,Open,Check final manuscript metadata,audits/comprehensive_verification/09_PUBLICATION_READINESS.md

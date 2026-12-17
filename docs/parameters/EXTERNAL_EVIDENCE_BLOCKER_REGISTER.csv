@@ -1,0 +1,9 @@
+id,blocks,evidence_needed,acceptance,available_work
+EXT-1,L23 and physical loads,Serial and attachment ID plus pin survey and stroke endpoints,Connected linkage predicts independent envelope and end stops,Preserve Design A as surrogate
+EXT-2,Supply feasibility,Installed pump identity regulator curves bank routing metering makeup and measured displacement,Independent simultaneous actuator pressure and flow replay,Retain strict shortfall and ideal lower bounds
+EXT-3,Relief losses,Main port and swing opening reseat and flow tests with tank pressure,Calibrated dynamic discharge and heat balance,Isolated fixed compliance verification
+EXT-4,Fuel baseline,Net torque BSFC surface idle governor shaft inertia and fan or auxiliary duty,Independent speed fuel and shaft duty replay,Bounded supplied map tests
+EXT-5,Mass properties,Serial specific link CAD and counterweight cylinder assemblies and CG,Mass ledger plus measured static lift and swing tests,Bracket inertia assumptions
+EXT-6,Digging and diagnostics,Soil shear and interface tests synchronized tip loads payload surveys sensor drift and fault labels,Independent sites cycles and condition splits,Run synthetic controls only
+EXT-7,Coupled Simscape,Licensed Fluids installation and reviewed model configuration,Reproduce trajectories and signed energy ledger,Check MATLAB equations and mount transforms
+EXT-8,Scope and publication,Advisor approval of frozen surrogate or calibrated machine and venue,Document scope and independent reviews,No ranking training or publication

@@ -1,5 +1,7 @@
 # J1 Labs Plan v3 • 15 December 2026
 
+[17 December scientific corrections](docs/j1_corrections.md) · Resolve held soil wrench consistency and supply routing before refitting L23 or rerunning controller comparisons. Full L27 remains on hold.
+
 [17 December evidence review](docs/j1_evidence.md) · Resolve L23 and EXT-1 first. Confirm the serial, linkage and hydraulic settings before freezing L27. Preserve the three pilot seeds.
 
 [17 December recovery report](docs/j1_recovery.md) · L27 protocol frozen and pilots finished. The dense fixed-mass replay meets lift and dump screens. Physical load transfer remains open.
