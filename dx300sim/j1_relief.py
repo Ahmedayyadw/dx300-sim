@@ -111,21 +111,25 @@ def integrate_chamber(
                 atol=atol,
                 max_step=h_max,
             )
-            if not sol.success:
-                # Retry once with BDF fallback only if implicit Radau hits a hidden step discontinuity.
-                if method == "Radau" and "spacing between numbers" in sol.message:
+            if not sol.success and "spacing between numbers" in sol.message:
+                # Implicit solvers can stall on an unannounced step discontinuity; try fallback.
+                for fb in ("BDF", "Radau", "DOP853"):
+                    if fb == method:
+                        continue
                     sol = solve_ivp(
                         ode,
                         (t_cur, b),
                         [p_cur, h_cur],
-                        method="BDF",
+                        method=fb,
                         events=hit_zero if p_cur > 0 else None,
                         rtol=rtol,
                         atol=atol,
                         max_step=h_max,
                     )
-                if not sol.success:
-                    raise RuntimeError(f"Chamber integration failed: {sol.message}")
+                    if sol.success:
+                        break
+            if not sol.success:
+                raise RuntimeError(f"Chamber integration failed: {sol.message}")
             hit = bool(sol.t_events and len(sol.t_events[0]) > 0)
             cavitated = cavitated or hit
             t_parts.append(sol.t[1:])
