@@ -1,5 +1,7 @@
 # J1 Labs Plan v3 • Evidence audit, 16 December 2026
 
+[17 December recovery report](j1_recovery.md) · The updated matrix covers L23–28 and the 3D track. Original rows below are preserved as dated evidence.
+
 Source **J1 Labs Plan v3 (merged, target to decide) - 15 Dec 2026.xlsx**,
 sheet `Untitled`, rows 2–40 in order. SHA-256
 `4a79457c826f997ec2f812022094116b6c0ee27615f6c0f5f67f4a7d40cc886a`.

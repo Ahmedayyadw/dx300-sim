@@ -133,3 +133,16 @@ MATLAB state integration and the independent sand mechanism are separate
 checks. The mechanism uses v3 pivots rather than the viewer's L25 mount
 vectors. Compare dense 2.5 ms again with MaxStep reduced independently
 from 0.5 to 0.25 ms. Keep all original screens.
+
+## Resume from 4408c13
+
+- P3, P5, P7. Completed viewer geometry regression and unshifted
+  four-case interpolation and filter study. Refined the dense 2.5 ms
+  configuration. Initial refinement exited 143 without a CSV. Retried
+  with one computational thread. All six paired checks still pass.
+- P4, P6, P8. No calibrated pump data, three converged L27 seeds,
+  independent pickup forces or measured energy and fault data. Hold L28
+  and machine-level claims. No changes to journal scope.
+- P9–11. [Handover and commands](j1_recovery.md) include the workbook,
+  controller comparison, current completion matrix and external needs.
+  Keep draft 41 open. Original 10 ms failures remain committed.

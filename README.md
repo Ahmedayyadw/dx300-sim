@@ -1,5 +1,7 @@
 # DX300 front attachment simulation and controller benchmarks
 
+[17 December recovery report](docs/j1_recovery.md) · See the three L27 pilot comparisons, updated workbook and fixed-load Simscape timing study.
+
 [17 December morning report](docs/j1_morning.md) · See the [paired controller plot](rl/j1_common.pdf), [Simscape duty comparison](rl/j1_duty.pdf) and [loaded cycle preview](rl/j1_energy_frame.png).
 
 The model couples swing, boom, arm and bucket motion to four compliant actuators.

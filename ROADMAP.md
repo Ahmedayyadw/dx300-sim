@@ -1,5 +1,7 @@
 # J1 Labs Plan v3 • 15 December 2026
 
+[17 December recovery report](docs/j1_recovery.md) · L27 protocol frozen and pilots finished. The dense fixed-mass replay meets lift and dump screens. Physical load transfer remains open.
+
 [17 December morning report](docs/j1_morning.md) · L27 zero-residual parity passed on three soils. Three converged policy seeds remain open. The [four-controller mechanical subset](rl/j1_common.csv) supports L28 preparation only. L23 fails for the 1.802 m geometry. 3D-4 has a direct fixed-mass lift check.
 
 [17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Weighted mass RMSE fell in 41 of 42 pairs but absolute work rose in 18. The rated-speed plant reached 288 kW. See the [repository audit](docs/j1_size.md).
@@ -17,11 +19,10 @@ are the workbook targets. A date alone never establishes completion.
 
 ## Current position
 
-- **Next lab — finish L26.** The matched subset passed the pressure screen.
-  Close the B1 pressure and saturation
-  review before accepting controller rankings. L25 passed the reduced mechanical
-  ledger. Full-cycle SAC and L28 are outstanding. Confirm convergence criteria
-  and training resources before beginning the three seeds.
+- **Next lab is L27.** The controller protocol and three short pilots
+  are recorded. The researcher launches long training. Require convergence
+  for all three seeds. Preserve the L26 mechanical subset and complete
+  common pump, feedback and relief checks before L28.
 - **Parallel evidence gaps.** FIX-2 retained both settings. CHK-1 still needs
   the original numbered primary equations. Complete L23 and TIP-1 only with
   a matched configuration and verified masses.

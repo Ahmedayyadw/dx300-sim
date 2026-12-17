@@ -1,5 +1,7 @@
 # Project status • 17 December 2026
 
+[17 December recovery report](docs/j1_recovery.md) · All three short pilots completed. Only seed 2 met the terminal check. L27 convergence and L28 remain open.
+
 [17 December morning report](docs/j1_morning.md) · The B1 link measurement is resolved in the model. Absolute payload needs independent tare. Rated-speed pump demand exceeds the engine reference. Reducing displacement changes the task. No field validation.
 
 [17 December follow-up](docs/j1_followup.md) • Weighted B1 stress checks and direct loaded lift ran. Weighted mass RMSE fell in 41 of 42 pairs but absolute work rose in 18. The rated-speed plant reached 288 kW. See the [repository audit](docs/j1_size.md).
