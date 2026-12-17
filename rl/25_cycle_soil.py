@@ -47,7 +47,7 @@ def main(soil_key, kp=None, kd=None, dig_mode="pd"):
                dig_p_bucket_peak_bar=round(float(np.max(np.abs(h['pressure_bar'][m, 2]))), 1),
                dig_track_err_max_deg_boom_arm_bucket=" / ".join(f"{v:.2f}" for v in track[1:]),
                cycle_E_drive_kJ=round(float(sum(s['E_drive_kJ'].sum() for s in ph)), 1),
-               cycle_E_regen_kJ=round(float(sum(s['E_regen_kJ'].sum() for s in ph)), 1),
+               cycle_E_negative_kJ=round(float(sum(s['E_negative_kJ'].sum() for s in ph)), 1),
                dig_E_drive_kJ=round(float(ph[0]['E_drive_kJ'].sum()), 1),
                p_max_bar_boom_arm_bucket_swing=" / ".join(f"{v:.0f}" for v in np.max(np.abs(h['pressure_bar']), axis=0)),
                wall_s=round(time.time() - t0, 1))
@@ -55,10 +55,10 @@ def main(soil_key, kp=None, kd=None, dig_mode="pd"):
     np.savez_compressed(pre + ".npz", t=h['t'], q=h['q'], q_ref=h['q_ref'], pressure_bar=h['pressure_bar'],
                         power_kW=h['power_kW'], tip=h['tip'], **({k: np.array([r[k] for r in lg]) for k in lg[0]} if lg else {}))
     with open(pre + "_phases.csv", "w", newline="") as fh:
-        w = csv.writer(fh); w.writerow(["phase", "duration_s", "E_drive_kJ", "E_regen_kJ", "p_peak_boom_arm_bucket_swing_bar"])
+        w = csv.writer(fh); w.writerow(["phase", "duration_s", "E_drive_kJ", "E_negative_kJ", "p_peak_boom_arm_bucket_swing_bar"])
         for s in ph:
             w.writerow([s['phase'], round(s['duration'], 2), round(float(s['E_drive_kJ'].sum()), 1),
-                        round(float(s['E_regen_kJ'].sum()), 1), " / ".join(f"{v:.0f}" for v in s['p_peak_bar'])])
+                        round(float(s['E_negative_kJ'].sum()), 1), " / ".join(f"{v:.0f}" for v in s['p_peak_bar'])])
     out = os.path.join(HERE, "25_cycle_soil_summary.csv"); rows = []
     if os.path.exists(out):
         rows = [r for r in csv.DictReader(open(out)) if r['soil'] != tag]

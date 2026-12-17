@@ -64,7 +64,7 @@ def run(soil_key, name):
                track_boom_deg=round(float(trk[1]), 2), track_dig_boom_arm_bucket_deg=" / ".join(f"{v:.2f}" for v in trk_dig[1:]),
                dig_E_kJ=round(float(ph[0]['E_drive_kJ'].sum()), 1),
                cycle_E_kJ=round(float(sum(s['E_drive_kJ'].sum() for s in ph)), 1),
-               cycle_regen_kJ=round(float(sum(s['E_regen_kJ'].sum() for s in ph)), 1),
+               cycle_negative_kJ=round(float(sum(s['E_negative_kJ'].sum() for s in ph)), 1),
                wall_s=round(time.time() - t0, 1))
     rows = [r for r in csv.DictReader(open(OUT)) if (r['soil'], r['controller']) != (soil_key, name)] if os.path.exists(OUT) else []
     rows.append({k: str(v) for k, v in row.items()})

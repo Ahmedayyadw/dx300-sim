@@ -224,7 +224,7 @@ def _history(T, X, UB, PS, ref, ctrl, pin_every):
 
 
 def phase_summary(h, ref):
-    """Per segment: duration, peak |pressure| per actuator, peak pin forces, positive and negative work. E_regen_kJ is a deprecated alias."""
+    """Per segment: duration, peak |pressure| per actuator, peak pin forces, positive and negative work. No recovery credit."""
     out = []
     t = h['t']
     if len(t)<2 or not np.all(np.diff(t)>0):
@@ -261,7 +261,7 @@ def phase_summary(h, ref):
                         payload=s['payload'],
                         p_peak_bar=peak(h['pressure_bar']),
                         pins_peak_kN={k: float(peak(v)) for k, v in h['pins_kN'].items()},
-                        E_drive_kJ=drive, E_negative_kJ=negative, E_regen_kJ=negative))
+                        E_drive_kJ=drive, E_negative_kJ=negative))
     return out
 
 
