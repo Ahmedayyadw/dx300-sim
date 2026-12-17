@@ -1,0 +1,23 @@
+conflict_id,parameter_id,value,units,original_source,source_page,evidence_classification,machine_variant,uncertainty_range,implementation_location,verification_status
+C01,power.net,147.0,kW,DX300LCA_low.pdf (Doosan brochure),pp.1 & 12,OEM verified,DX300LCA 5001+,146-151 kW (3.4% vs unverified report),tools/j1_screen.py; tools/j1_diesel_baseline.py,VERIFIED_OEM_ANCHOR (ceiling only)
+C02,engine.torque,843.3719,N m,DX300LCA_low.pdf (86 kgf m @ 1300 rpm),p.12,Contradicted,DX300LCA 5001+,843.4-882.6 N m (+4.6% vs Comreivic),tools/j1_diesel_baseline.py,PROVISIONAL_BROCHURE_PAIR (EXT-4)
+C03,pump.flow_pooled,494.0,L/min,DX300LCA_low.pdf (2 x 247 L/min @ 1900 rpm),p.12,OEM verified,DX300LCA 5001+,2x131 cc (497.8) vs 2x140 cc (532.0 L/min),dx300sim/flex8dof.py:54; dx300sim/j1_hydraulics.py,VERIFIED_POOLED_CAP (EXT-2 for disp/eta_v)
+C04,swing.relief,275.0 / 269.683,bar,SP001751 / Scribd specsheet (275 kgf/cm2 @ 250 L/min),p.10 / p.12,Unresolved,DX300LCA 5001+,269.68-279.49 bar (3.6% spread),dx300sim/flex8dof.py:49; dx300sim/j1_hydraulics.py:6,PAIRED_SENSITIVITY (EXT-3)
+C05,swing.gear_ratio,129.2929,1,1280 rpm / 9.9 rpm speed ratio (Python),derived,Provisional assumption,DX300LCA 5001+,129.293 vs 133.377 (+3.16% R10) vs 270 (Simscape),dx300sim/flex8dof.py:40,DYNAMIC_KVEC_FIXED (EXT-5 for tooth count)
+C06,boom.mass,2330.0,kg,SP002026 Service Manual,p.14,Contradicted,DX300LCA 5001+,2250-2330 kg (-3.4% vs R04 lead),dx300sim/flex8dof.py:32,RETAINED_MANUAL_VALUE (EXT-5)
+C07,bucket.mass,1120.0,kg,DX300LC-5 / surrogate estimate,n/a,Provisional assumption,LC-5 proxy (not LCA),1090-1120 kg (2.7%),dx300sim/flex8dof.py:32,PROVISIONAL_SURROGATE (EXT-5)
+C08,cyl.closed_lengths,2.010 / 2.984 / 1.665,m,Design A mid-stroke assumption,n/a,Unresolved,Design A proxy,Arm 2.345 vs 2.984 m (+639 mm),dx300sim/flex8dof.py:46;68-69,UNRESOLVED_GEOMETRY (EXT-1)
+C09,bucket.length_L3,1.802,m,Fitted from ISO 6015 BOF (3D-1),derived,Mathematically derived,DX300LCA surrogate,1.600 (P1-B1) vs 1.802 vs 1.972 m (Simscape),configs/24_flex8dof_cycle_fast.yaml:9,DERIVED_FROM_ISO_FIT (EXT-1)
+C10,engine.model,DE08TIS (1900 rpm),rpm,SP002026 & DX300LCA_low.pdf,p.17 / p.5,OEM verified,DX300LCA 5001+,DL08/DL08V excluded,tools/j1_diesel_baseline.py,VERIFIED_OEM_TARGET
+C11,link.inertia_tensors,m*L^2/12,kg m^2,Slender-rod analytical approximation,derived,Provisional assumption,Surrogate,+5628 kg m^2 vs Simscape isotropic CAD,dx300sim/flex8dof.py:32,PROVISIONAL_SLENDER_ROD (EXT-5)
+C12,cyl.strokes,1440 / 1755 / 1150,mm,DX300LCA_low.pdf,p.13,OEM verified,DX300LCA 5001+,Simscape uses 1450/1500/1000 mm,dx300sim/flex8dof.py:33-35; dx300_params.py:29,VERIFIED_IN_PYTHON (Simscape blocked EXT-7)
+C13,pump.simscape_disp,525.0,cc/rev,Excavator_Init_Params.m (MathWorks default),line 152,Contradicted,MathWorks template,2x140=280 cc/rev actual (1.88x mismatch),matlab/excavator3d/.../Excavator_Init_Params.m:152,BLOCKED_NO_FLUIDS_LICENSE (EXT-7)
+C14,hyd.Vh_boom,0.003 (opt-in 0.006),m^3,Estimated trapped volume (flex8dof.py),line 25,Provisional assumption,Dual-boom equivalent,0.003 (1.5 L/cyl) vs 0.006 (3 L/cyl; 1.14-1.95x k),dx300sim/flex8dof.py:25;183,OPT_IN_VH_BOOM_ADDED (EXT-3)
+C15,bucket.width,1.334,m,Dx300.pdf / SP002026,p.13,Contradicted,DX300LCA 1.27 m^3,1.334-1.442 m (+8.1%),dx300sim/soil.py:48,RETAINED_MANUAL_WIDTH (EXT-1)
+C16,mass.operating,29300.0,kg,DX300LCA_low.pdf (600 mm shoe table),p.12,Contradicted,DX300LCA 5001+,29200-29600 kg (1.4%),Not implemented (fixed base),DEFERRED_TO_TIP1 (EXT-5)
+C17,mass.cylinders_front,1080.0 (omitted),kg,SP002026 (2x260 + 340 + 220 kg),p.14,OEM verified,DX300LCA 5001+,-19.3% of real front mass (barrel/rod split unknown),Omitted in dx300sim/flex8dof.py:32,OPEN_LEDGER_ITEM (EXT-5)
+C18,soil.fill_mode,vertical_gate (opt-in mouth_sweep),enum,bucket_soil.py heuristic,line 151,Provisional assumption,Surrogate,629.5 vs 1467.8 kg clay (see soil report),dx300sim/bucket_soil.py:110;155,THREE_MODES_IMPLEMENTED (EXT-6)
+C19,pump.model_suffix,K5V140DT-1C9R-9N01,string,SP000068 vs R10 L76 (-9N07-V),p.6,Unresolved,DX300LCA 5001+,Different regulator/EPPR suffix,Reference only,UNRESOLVED_NAMEPLATE (EXT-2)
+C20,engine.r17_doc_label,DE08TIS / 247,string,R17 L4 erroneously wrote DL08 / 248,R17 L4,Contradicted,DX300LCA 5001+,None (E1 confirms DE08TIS / 247),Repo uses DE08TIS / 247,FLAGGED_IN_AUDIT_AND_TRACEABILITY
+C21,hybrid.architecture,None (deferred),n/a,R07 old vs R07 12-17 vs R18 L113-150,various,Contradicted,Deferred J3,LFP 2.44C > 2.0C plating limit,Zero hybrid code in repo,DEFERRED_TO_L29_L33 (EXT-4)
+C22,fdd.bom_sensors,3 press + 1 IMU vs 6-8 + 4,count,R22 DOCX L89-98 vs R12 / WS08,L89-98,Contradicted,Deferred J4,Under-instrumented core kit,Zero field hardware,DEFERRED_TO_J4 (EXT-6)
