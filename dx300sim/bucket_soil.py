@@ -107,7 +107,10 @@ class SoilContact:
     falls back to the reference tip velocity when the bucket is stalled, so the resistance never pushes the
     bucket backwards (it only opposes the commanded digging motion)."""
 
-    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M, *, soil=None, penetration_pa=None):
+    def __init__(self, soil_key, width=S.BUCKET_WIDTH_M, *, soil=None, penetration_pa=None, fill_mode="vertical_gate"):
+        if fill_mode not in ("vertical_gate", "mouth_sweep", "projected"):
+            raise ValueError("fill_mode must be 'vertical_gate', 'mouth_sweep', or 'projected'")
+        self.fill_mode = fill_mode
         self.penetration_pa = SIGMA_PEN_PA.get(soil_key, penetration_pa) if penetration_pa is None else penetration_pa
         if self.penetration_pa is None or not np.isfinite(self.penetration_pa) or self.penetration_pa<0:
             raise ValueError("Specify penetration_pa for a custom soil")
@@ -129,8 +132,12 @@ class SoilContact:
             return S.fee_force(d,alpha,self.soil,self.width)["P"]
         i = int(round(alpha-self.al[0]))
         value = np.interp(d,self.dp,self.P[i])
-        if not np.isfinite(value) or value<0:
+        if not np.isfinite(value):
             raise ValueError("Inadmissible wedge")
+        if value < 0:
+            H, _ = S.blade_components(value, math.radians(alpha), math.radians(self.soil.delta_deg), d, self.width, self.soil.ca)
+            if H < 0:
+                raise ValueError("Inadmissible wedge")
         return value
 
     def step(self, x, qd_ref, p, dt):
@@ -145,13 +152,17 @@ class SoilContact:
         u = u/np.linalg.norm(u) if np.linalg.norm(u) > 1e-12 else np.array([-1.0, 0.0])
         a = (v - self.v_prev)/dt if self.v_prev is not None else np.zeros(2); self.v_prev = v
         d = max(self.z_surf - tip[1], 0.0)
-        # ESTIMATED swept volume projected onto commanded cut. No fill at dwell or reverse.
-        speed = np.linalg.norm(v_ref)
-        forward = max(0.,float(v@v_ref)/speed) if speed>1e-9 else 0.
-        if v[1] > 0 or v_ref[1] > 0:  # ESTIMATED exit criterion
-            forward = 0.
-        self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
+        # ESTIMATED swept volume. No fill at dwell or reverse.
         bl = (piv - tip)/np.linalg.norm(piv - tip)
+        if self.fill_mode == "mouth_sweep":
+            # Inward sweep across the cutting edge (-bl points forward out of the bucket mouth).
+            forward = max(0., float(v @ (-bl))) if np.linalg.norm(v_ref) > 1e-9 else 0.
+        else:
+            speed = np.linalg.norm(v_ref)
+            forward = max(0., float(v@v_ref)/speed) if speed>1e-9 else 0.
+            if self.fill_mode == "vertical_gate" and (v[1] > 0 or v_ref[1] > 0):  # ESTIMATED exit criterion
+                forward = 0.
+        self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
         alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1)))); alpha_c = min(max(alpha, 10.0), 90.0)
         Pc = self.fee(d, alpha_c) if d > 0 else 0.0
         de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)

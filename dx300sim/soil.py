@@ -82,8 +82,10 @@ def fee_force(depth_m, alpha_deg, soil, width_m=BUCKET_WIDTH_M, surcharge_pa=0.0
         P = (soil.rho*G*depth_m**2*Ng + soil.c*depth_m*Nc + soil.ca*depth_m*Na + surcharge_pa*depth_m*Nq)*width_m
         if best is None or P < best[0]:
             best = (P, b, (Ng, Nc, Na, Nq))
-    if best is None or not np.isfinite(best[0]) or best[0] < 0:
+    if best is None or not np.isfinite(best[0]):
         raise ValueError("No admissible nonnegative cutting force")
     P, b, N = best
     H, V = blade_components(P, a, de, depth_m, width_m, soil.ca)
+    if P < 0 and H < 0:
+        raise ValueError("No admissible nonnegative cutting force")
     return dict(P=P, H=H, V=V, beta_deg=math.degrees(b), N=N)
