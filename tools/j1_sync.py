@@ -15,7 +15,7 @@ from tools.motion_timing import CASES, filter_response, integrated_error_pct
 
 
 def comparison():
-    c = OmegaConf.load("configs/27_j1_protocol.yaml")
+    c = OmegaConf.load("configs/27_j1_pilot_archive.yaml")
     a = pd.read_csv("rl/j1_pilot.csv").query("mode=='evaluation'").copy()
     if sorted(a.seed) != c.seeds:
         raise ValueError("Incomplete pilot set")

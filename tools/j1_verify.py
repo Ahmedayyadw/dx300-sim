@@ -32,6 +32,12 @@ def check():
             raise AssertionError("Control schedule mismatch")
     print("Zero residual", env.history[-1], flush=True)
     compare_pd(c, env.env.work, info["collected_kg"])
+    row = env.history[-1]
+    np.testing.assert_allclose(
+        [row["drive_kJ"], row["rms_rad"], row["shared_kg"]],
+        [c.drive_kJ, c.angle_rad, row["payload_kg"]],
+        rtol=1e-6,
+    )
 
 
 if __name__ == "__main__":

@@ -31,6 +31,11 @@ def score(c, error, work):
     return -((error / c.angle_rad) ** 2 + work * c.holds / c.drive_kJ)
 
 
+def matches_shared_load(c, initial, final):
+    """Check against the common dig before policy actions, including varied resets."""
+    return initial > 0 and np.isclose(final, initial, rtol=c.mass_rtol, atol=0)
+
+
 def plateau(c, series):
     last = series[-c.window :]
     cost = np.array([v for v, _ in last])
@@ -62,6 +67,7 @@ class Protocol(gym.Wrapper):
         self.reset_rng = self.env.reset_rng
         for _ in range(self.prefix):
             obs, _, _, _, _ = self._advance(np.zeros(1))
+        self.shared_kg = self.env.soil.m_s
         return obs, dict(info, shared_holds=self.prefix, shared_kJ=self.env.work)
 
     def step(self, action):
@@ -99,6 +105,7 @@ class Protocol(gym.Wrapper):
                     terminal_rad=abs(err),
                     drive_kJ=self.env.work,
                     payload_kg=info["collected_kg"],
+                    shared_kg=self.shared_kg,
                     peak_ratio=frame.pressure_ratio.max(),
                     violation_holds=int((frame.pressure_ratio > 1).sum()),
                 )
@@ -232,7 +239,7 @@ def train(c, resume=None):
         ok = bool(
             result["violation_holds"] == 0
             and result["terminal_rad"] <= c.terminal_rad
-            and np.isclose(result["payload_kg"], c.payload_kg, rtol=c.mass_rtol, atol=0)
+            and matches_shared_load(c, result["shared_kg"], result["payload_kg"])
         )
         series.append((-float(result["reward"]), ok))
         results = [result]

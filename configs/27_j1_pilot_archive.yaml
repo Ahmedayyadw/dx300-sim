@@ -1,0 +1,25 @@
+# L27 extension of 27_j1_cycle. Pilot executes one episode per seed.
+seeds: [0,1,2]
+soil: clay
+holds: 360
+angle_rad: 0.013489639126034058
+drive_kJ: 507.4536656057874
+terminal_rad: 0.025794013812935918
+peak_deg: 2.246652347819798
+payload_kg: 1380.5260625274225
+mass_rtol: 1e-6
+window: 5
+span: 0.02
+cycles: 270
+block: 10
+pilot_cycles: 1
+holdout: [sand,gravel]
+sac:
+  learning_rate: 0.0003
+  gamma: 1.0
+  learning_starts: 100
+  ent_coef: auto
+  batch_size: 256
+  tau: 0.005
+  train_freq: 1
+  gradient_steps: 1
