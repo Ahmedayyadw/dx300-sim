@@ -187,8 +187,11 @@ def pitch_couples(x, p):
     correction = np.zeros(3)
     if p.get("elastic_gradient"):
         correction = -F.stiffness_gradient(q, x[8:12], p)[1:]
-    other = np.asarray(p.get("tau_ext", np.zeros(4)))[1:]
-    mismatch = other - tip_jacobian(q, p).T @ soil_tip_force(x, p)
+    if p.get("cartesian_tip_force") and p.get("F_tip_ext") is not None:
+        mismatch = np.zeros(3)
+    else:
+        other = np.asarray(p.get("tau_ext", np.zeros(4)))[1:]
+        mismatch = other - tip_jacobian(q, p).T @ soil_tip_force(x, p)
 
     def pair(torque):
         return torque - np.r_[torque[1:], 0.0]

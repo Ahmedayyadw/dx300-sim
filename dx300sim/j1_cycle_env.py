@@ -85,6 +85,7 @@ class CycleEnv(gym.Env):
         p = C.with_payload(self.base, self.payload)
         if dig:
             p["tau_ext"] = self.soil.step(self.x, vr, p, self.dt)
+            p["F_tip_ext"] = self.soil.F_tip.copy()
         self.payload = self.soil.m_s if dig or seg["payload"] > 0 else 0.0
         p = C.with_payload(p, self.payload)
         if not dig:

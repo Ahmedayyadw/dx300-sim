@@ -297,7 +297,11 @@ def dyn(t, x, p):
         if p.get("relief_cap") and p.get("sat"):
             raise ValueError("Conservative stiffness requires unclipped elastic torque")
         rhs -= stiffness_gradient(q, th, p)
-    if 'tau_ext' in p:                       # external link torques, e.g. soil on the bucket (Lab 25)
+    if p.get("cartesian_tip_force") and p.get("F_tip_ext") is not None:
+        from dx300sim.flex8dof_pins import tip_jacobian
+        rhs = rhs.copy()
+        rhs[1:] = rhs[1:] + tip_jacobian(q, p).T @ np.asarray(p["F_tip_ext"], float)
+    elif 'tau_ext' in p:                     # external link torques, e.g. soil on the bucket (Lab 25)
         rhs = rhs + p['tau_ext']
     qdd = np.linalg.solve(fd.M(q, p['P']), rhs)
     thdd = (tau - p['B'] @ thd - s)/np.diag(p['J'])

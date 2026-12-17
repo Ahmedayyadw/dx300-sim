@@ -30,3 +30,28 @@ def test_fixed_controller_horizon():
     env = CycleEnv(config())
     for parts in [1, 2, 4, 8]:
         assert dig_steps(env, parts) == 76 * parts
+
+
+def test_cartesian_tip_force_opt_in_dyn_and_pins():
+    from dx300sim import flex8dof_pins as P
+
+    p = F.params()
+    a = p["q0"]
+    b = a + [0, 0.04, -0.02, 0.06]
+    force = np.array([-15000.0, 4000.0])
+    p.update(F_tip_ext=force, tau_ext=np.r_[0, B.kin(a, p)[2].T @ force])
+    x = np.r_[b, np.zeros(4), p["th0"], np.zeros(4)]
+
+    # Default (frozen torque): mismatch is nonzero at displaced pose b.
+    _, mis_frozen = P.pitch_couples(x, p)
+    assert np.max(np.abs(mis_frozen)) > 1.0
+    xd_frozen = F.dyn(0.0, x, p)
+
+    # Opt-in Cartesian tip force: matches explicit applied() mapping and zero mismatch.
+    pc = dict(p, cartesian_tip_force=True)
+    _, mis_cart = P.pitch_couples(x, pc)
+    np.testing.assert_array_equal(mis_cart, np.zeros(3))
+    xd_cart = F.dyn(0.0, x, pc)
+    xd_ref = F.dyn(0.0, x, applied(b, p, True))
+    np.testing.assert_allclose(xd_cart, xd_ref, rtol=1e-12, atol=1e-12)
+    assert not np.allclose(xd_cart, xd_frozen)
