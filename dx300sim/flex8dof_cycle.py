@@ -171,23 +171,32 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None, stiff_bo
 def _history(T, X, UB, PS, ref, ctrl, pin_every):
     n = len(T)
     h = dict(t=T, q=X[:, :4], qd=X[:, 4:8], th=X[:, 8:12], thd=X[:, 12:16],
-             q_ref=np.array([ref(t)[0] for t in T]), payload=np.array([pp['m'][2] - 1120.0 for pp in PS]))
+             q_ref=np.array([ref(t)[0] for t in T]), payload=np.array([pp.get('payload_kg', 0.0) for pp in PS]))
     tip = np.empty((n, 3)); Fc = np.empty((n, 3)); pr = np.empty((n, 4)); jv = np.empty((n, 3))
-    tau_app = np.empty((n, 4))
+    gross = np.empty((n, 4))
+    losses = np.empty_like(gross)
+    left = np.empty_like(gross)
+    left_loss = np.empty_like(gross)
+    # Evaluate both ends under the same held command, including payload jumps.
+    def sample(t, x, ub, pp):
+        def command(time, state, plant):
+            tau = ctrl.actuator_loop(time, state, plant, ref)
+            if ub is not None:
+                tau[1] = ub
+            return tau
+        return F.drive_power(t, x, dict(pp, tau_fn=command))
+
     for i, (t, x, ub, pp) in enumerate(zip(T, X, UB, PS)):
         r, z = F.tip(x[:4], pp)
         tip[i] = (r*math.cos(x[0]), r*math.sin(x[0]), z)
         _, Fi, pri, dps, R = F.forces(t, x, pp)
         Fc[i] = Fi; pr[i, :3] = pri/1e5; pr[i, 3] = dps/1e5; jv[i] = R[:, 2]/1e3
-        ta = ctrl.actuator_loop(t, x, pp, ref)                        # as dyn(): command ...
-        if ub is not None:
-            ta[1] = ub
-        tmin, tmax = F.relief_limits(x[:4], pp); ta = np.clip(ta, tmin, tmax)   # ... relief cap
-        if pp.get('boom_losses'):
-            ta = ta.copy(); ta[1] -= F.boom_losses(x[:4], x[13], pp)
-        tau_app[i] = ta
+        gross[i], losses[i] = sample(t, x, ub, pp)
+        if i:
+            left[i-1], left_loss[i-1] = sample(T[i-1], X[i-1], ub, pp)
     h.update(tip=tip, cyl_force_kN=Fc/1e3, pressure_bar=pr, joint_vertical_kN=jv,
-             power_kW=tau_app*X[:, 12:16]/1e3)
+             power_kW=gross/1e3, loss_kW=losses/1e3, net_power_kW=(gross-losses)/1e3,
+             left_power_kW=left[:-1]/1e3, left_loss_kW=left_loss[:-1]/1e3)
     idx = np.arange(0, n, pin_every)
     pins = {k: np.full(n, np.nan) for k in PIN_KEYS}
     for i in idx:
@@ -202,12 +211,30 @@ def phase_summary(h, ref):
     """Per segment: duration, peak |pressure| per actuator, peak pin forces, positive and negative work. E_regen_kJ is a deprecated alias."""
     out = []
     t = h['t']
-    for s in ref.segments:
-        m = (t >= s['t_start'] - 1e-9) & (t <= s['t_end'] + 1e-9)
-        tt = t[m]; P_ = h['power_kW'][m]
-        drive = np.array([np.trapezoid(np.clip(P_[:, j], 0, None), tt) for j in range(4)])
-        negative = np.array([np.trapezoid(np.clip(-P_[:, j], 0, None), tt) for j in range(4)])
-        out.append(dict(phase=s['name'], t_start=s['t_start'], duration=s['t_end'] - s['t_start'],
+    if len(t)<2 or not np.all(np.diff(t)>0):
+        raise ValueError("Expected increasing sample times")
+    dt = np.diff(t)
+    for i,s in enumerate(ref.segments):
+        a = max(t[0],s["t_start"])
+        b = t[-1] if i==len(ref.segments)-1 else min(t[-1],s["t_end"])
+        if b<=a:
+            raise ValueError("Empty phase")
+        m = (t >= a-1e-9) & (t <= b+1e-9)
+        # Partition the trapezoid of each sign at off-grid boundaries.
+        u = np.clip((a-t[:-1])/dt,0,1)
+        v = np.clip((b-t[:-1])/dt,0,1)
+        right = dt*(v*v-u*u)/2
+        left = dt*(v-u)-right
+
+        def integrate(key,sign):
+            y = h[key]
+            x = h.get("left_"+key,y[:-1])
+            return left @ np.maximum(sign*x,0) + right @ np.maximum(sign*y[1:],0)
+
+        drive = integrate("power_kW",1)
+        negative = integrate("power_kW",-1)
+        loss = integrate("loss_kW",1) if "loss_kW" in h else None
+        out.append(dict(phase=s['name'], t_start=s['t_start'], duration=b-a, E_loss_kJ=loss,
                         payload=s['payload'],
                         p_peak_bar=np.nanmax(np.abs(h['pressure_bar'][m]), axis=0),
                         pins_peak_kN={k: float(np.nanmax(v[m])) for k, v in h['pins_kN'].items()},

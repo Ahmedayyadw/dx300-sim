@@ -10,7 +10,7 @@ from dx300sim import flex8dof as F
 from dx300sim import flex8dof_ctrl as C
 from dx300sim import flex8dof_cycle as Y
 from dx300sim import flex8dof_dyn as D
-from dx300sim.flex8dof_env import FlexBoomResidualEnv
+from dx300sim.j1_hydraulics import POWER_REFERENCE_W
 
 
 def residual(base, a, lo, hi):
@@ -26,6 +26,7 @@ class CycleEnv(gym.Env):
         c = OmegaConf.load(cfg.reference_file)
         settings = OmegaConf.load(cfg.settings_file)
         self.base = C.setup(**c.plant)
+        self.base["elastic_gradient"] = True
         self.base["relief_swing"] = settings.swing_bar[0] * 1e5
         self.pd = Y.CyclePD(self.base, **c.controller)
         r = c.reference
@@ -110,11 +111,9 @@ class CycleEnv(gym.Env):
                 if not np.isfinite(ratios).all():
                     raise RuntimeError("Singular cylinder leverage")
                 peak = max(peak, float(ratios.max()))
-            tau = F.actuator_torque(s, x, p)
-            if p["boom_losses"]:
-                tau[1] -= F.boom_losses(x[:4], x[13], p)
-            power.append(np.maximum(tau * x[12:], 0).sum())
-        energy = trapezoid(power, t)
+            gross, loss = F.drive_power(s, x, p)
+            power.append([np.maximum(gross, 0).sum(), np.maximum(-gross, 0).sum(), loss.sum()])
+        energy, negative, dissipated = trapezoid(power, t, axis=0)
         self.work += energy / 1000
         self.x = X[-1].copy()
         self.i += 1
@@ -123,12 +122,14 @@ class CycleEnv(gym.Env):
         reward = -(
             err**2
             + self.cfg.w_velocity * (vr[1] - self.x[5]) ** 2
-            + self.cfg.w_energy * energy / (self.dt * FlexBoomResidualEnv.P_REF_W)
+            + self.cfg.w_energy * energy / (self.dt * POWER_REFERENCE_W)
         )
         info = dict(
             phase=seg["name"],
             controlled=not dig,
             drive_kJ=self.work,
+            step_negative_kJ=negative / 1000,
+            step_loss_kJ=dissipated / 1000,
             collected_kg=self.soil.m_s,
             boom_error_rad=err,
         )

@@ -52,6 +52,7 @@ class Recorded:
 def cycle(case, controller=None):
     key, variant, setting = case
     p, ref, ctrl, sim = setup("24_flex8dof_cycle_fast", setting)
+    p["elastic_gradient"] = True
     contact = B.SoilContact(key) if key != "none" else None
     if variant == "gamma":
         alternative(contact)
@@ -184,8 +185,10 @@ def cycle(case, controller=None):
                 negative_kJ=negative / 1000,
                 loss_kJ=loss / 1000,
                 damping_kJ=damp / 1000,
-                drive_kJ=drive / 1000,
-                back_kJ=back / 1000,
+                drive_kJ=positive / 1000,
+                post_loss_drive_kJ=drive / 1000,
+                back_kJ=negative / 1000,
+                post_loss_back_kJ=back / 1000,
                 link_kJ=link / 1000,
                 link_return_kJ=ret / 1000,
                 soil_kJ=soil / 1000,
@@ -194,7 +197,7 @@ def cycle(case, controller=None):
                 stiffness_kJ=param / 1000,
                 residual_kJ=residual / 1000,
                 error_pct=100 * abs(residual) / positive,
-                numerical_pct=100 * abs(residual + param) / positive,
+                numerical_pct=100 * abs(residual) / positive,
                 passed=bool(abs(residual) <= 0.01 * positive),
             )
         )

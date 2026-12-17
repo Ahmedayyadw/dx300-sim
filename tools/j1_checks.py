@@ -53,7 +53,7 @@ def fix2(pair):
             for (q, v), a, b in zip(map(ref, t), h["th"][:, 0], h["thd"][:, 0])
         ]
     ) / (p["Dm"] * p["ig"] * 1e5)
-    power = h["power_kW"]
+    phases = Y.phase_summary(h, ref)
     return dict(
         setting_bar=setting,
         speed=speed,
@@ -62,8 +62,8 @@ def fix2(pair):
         clipped_s=trapezoid((abs(demand) > setting).astype(float), t),
         over_s=trapezoid((swing > setting).astype(float), t),
         swing_error_deg=np.degrees(max(abs(h["q"][:, 0] - h["q_ref"][:, 0]))),
-        drive_kJ=trapezoid(np.maximum(power, 0).sum(axis=1), t),
-        negative_kJ=trapezoid(np.maximum(-power, 0).sum(axis=1), t),
+        drive_kJ=sum(a["E_drive_kJ"].sum() for a in phases),
+        negative_kJ=sum(a["E_negative_kJ"].sum() for a in phases),
         A_kN=max(h["pins_kN"]["A"]),
         B3_kN=max(h["pins_kN"]["B3"]),
     )

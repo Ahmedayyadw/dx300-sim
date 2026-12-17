@@ -192,8 +192,8 @@ def actuator_torque(t, x, p):
     if p['sat']:
         tmin, tmax = relief_limits(x[:4], p); tau = np.clip(tau, tmin, tmax)
     if "supply" in p:
-        from dx300sim.j1_hydraulics import regulated_drive
-        tau = regulated_drive(tau, thd, **p["supply"])
+        from dx300sim.j1_hydraulics import supply_state
+        tau = supply_state(x[:4], thd, tau, p)["torque"]
     return tau
 
 
@@ -205,9 +205,20 @@ def boom_losses(q, thd, p):
     tf = r*(p['Fc']*math.tanh(v/p['v_eps']) + p['cv']*v)
     if r <= np.finfo(float).eps:
         raise ValueError("Boom transmission singularity")
+    if "supply" in p:
+        return tf  # inlet allocation replaces the stiff single-axis throttle
     w_hi, w_lo = p['Q']/AA/r, -p['Q']/AB/r
     tl = p['c_flow']*(thd - w_hi) if thd > w_hi else (p['c_flow']*(thd - w_lo) if thd < w_lo else 0.0)
     return tf + tl
+
+
+def drive_power(t, x, p):
+    """Signed gross actuator power and separate boom losses [W], before B and D."""
+    w = x[12:16]
+    loss = np.zeros(4)
+    if p.get("boom_losses"):
+        loss[1] = boom_losses(x[:4], w[1], p)*w[1]
+    return actuator_torque(t, x, p)*w, loss
 
 
 def spring_torque(q, qd, th, thd, p):
