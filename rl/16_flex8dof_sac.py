@@ -15,6 +15,8 @@ import os
 import sys
 import time
 
+from pathlib import Path
+
 import hydra
 import numpy as np
 from omegaconf import DictConfig, OmegaConf
@@ -25,6 +27,20 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from dx300sim import flex8dof_ctrl as C  # noqa: E402
 from dx300sim.flex8dof_env import FlexBoomEnv, FlexBoomResidualEnv  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
+
+
+def buffer_path(model):
+    """Fail closed on old policy-only snapshots. This is not exact mid-episode resume."""
+    path = Path(model)
+    if path.name == "model.zip":
+        result = path.with_name("replay_buffer.pkl")
+    elif path.name.startswith("sac_") and path.name.endswith("_steps.zip"):
+        result = path.with_name("sac_replay_buffer_" + path.stem[4:] + ".pkl")
+    else:
+        raise ValueError("Unknown checkpoint layout")
+    if not result.is_file():
+        raise FileNotFoundError(result)
+    return result
 
 
 def make_env(residual, w_energy, payload_kg, arm_bucket_pins=True):
@@ -62,14 +78,12 @@ def main(cfg: DictConfig):
     resume = cfg.train.get("resume")
     if resume:   # continue a run: its model.zip (or a checkpoint) + the replay buffer saved next to it
         model = SAC.load(resume, env=env, device=cfg.train.device)
-        rb = resume.replace("model.zip", "replay_buffer.pkl")
-        if os.path.exists(rb):
-            model.load_replay_buffer(rb)
+        model.load_replay_buffer(str(buffer_path(resume)))
         print(f"resumed from {resume} at {model.num_timesteps} steps")
     else:
         model = SAC("MlpPolicy", env, device=cfg.train.device, seed=cfg.seed, verbose=1)
     ckpt = CheckpointCallback(save_freq=cfg.train.get("ckpt_every", 10000), save_path=str(run.dir / "ckpt"),
-                              name_prefix="sac", save_replay_buffer=False)
+                              name_prefix="sac", save_replay_buffer=True)
     t0 = time.time()
     model.learn(total_timesteps=cfg.train.steps, callback=ckpt,   # steps added in THIS run
                 reset_num_timesteps=not resume)

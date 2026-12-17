@@ -1,0 +1,9 @@
+# Unmodified L16 residual cohort, no training.
+w_energy: 0.2
+checkpoints:
+  - path: runs/20261210-205947_16_flex8dof_sac_s0/model.zip
+    sha256: de2da1795c4fd217e501f1f0d512ce0910a0762b3d1523c54494e0364a44f934
+  - path: runs/20261211-045336_16_flex8dof_sac_s1/model.zip
+    sha256: de04724d464c7693379403181a8816a1e689d161e0d24efcbcea9c4de5bf6976
+  - path: runs/20261211-045336_16_flex8dof_sac_s2/model.zip
+    sha256: 6ba6fa38cd288f34e15eab57d867d4c8bf56cf4c5193c9b06f433d36cafa4641

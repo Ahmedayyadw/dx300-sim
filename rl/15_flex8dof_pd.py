@@ -29,6 +29,7 @@ from omegaconf import DictConfig, OmegaConf
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
+from dx300sim import flex8dof as F  # noqa: E402
 from dx300sim import flex8dof_ctrl as C  # noqa: E402
 from dx300sim.runlog import set_global_seed, start_run  # noqa: E402
 sys.path.insert(0, HERE)
@@ -44,11 +45,12 @@ def one(job):
     label, payload, step, i, s, tg, c = job
     p = C.setup(payload_kg=payload, relief=c["relief"], boom_losses=c["plant"]["boom_losses"],
                 arm_bucket_pins=c["plant"].get("arm_bucket_pins", False))
-    ctrl = C.EconomicalPD(p, kp=c["ctrl"]["kp"], kd=c["ctrl"]["kd"], estimator=c["ctrl"]["estimator"])
+    p['relief_cap'] = bool(c["plant"].get("relief_cap", False))   # opt-in: oil column capped at the relief torque
+    ctrl = C.make_ctrl(p, c["ctrl"])     # pd (default) | lqr | adrc (Lab B1)
     m, _ = C.run_move(p, ctrl, s, tg, T=c["move"]["T"], dt=c["move"]["dt"], payload_step=step)
     # boom-paper pump energy (rl/lab09_common.e_pump_J), same definition as the Lab 12 / 19 evaluations
     e_pump = e_pump_J({"W_pos_J": m.pop("W_pos_J"), "vol_m3": m.pop("vol_m3")}) / 1e3
-    return dict(variant=label, payload_kg=payload, move=i, start_deg=float(np.degrees(s)),
+    return dict(ctrl=c["ctrl"].get("type", "pd"), variant=label, payload_kg=payload, move=i, start_deg=float(np.degrees(s)),
                 target_deg=float(np.degrees(tg)), **{k: float(v) for k, v in m.items()}, E_pump_kJ=float(e_pump))
 
 
@@ -68,6 +70,7 @@ def main(cfg: DictConfig):
     with open(os.path.join(root, cfg.out_csv), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     summary = {}
+    relief_bar = F.params()["relief"] / 1e5     # model main relief, 323.6 bar
     for lab, _, _ in cases:
         r = [x for x in rows if x["variant"] == lab]
         e = np.array([x["err_boomtip_cm"] for x in r])
@@ -77,7 +80,7 @@ def main(cfg: DictConfig):
         summary[f"{lab}_E_mean_kJ"] = float(np.mean([x["E_mech_kJ"] for x in r]))
         summary[f"{lab}_E_pump_mean_kJ"] = float(np.mean([x["E_pump_kJ"] for x in r]))
         summary[f"{lab}_p_max_bar"] = float(max(x["p_boom_max_bar"] for x in r))
-        summary[f"{lab}_over_relief_pct"] = 100*float(np.mean([x["p_boom_max_bar"] > 330 for x in r]))
+        summary[f"{lab}_over_relief_pct"] = 100*float(np.mean([max(x["p_boom_max_bar"], -x["p_boom_min_bar"]) > relief_bar for x in r]))
         summary[f"{lab}_R_max_kN"] = float(max(x["R_boomfoot_max_kN"] for x in r))
         summary[f"{lab}_buckettip_max_cm"] = float(max(x["err_buckettip_cm"] for x in r))
         summary[f"{lab}_arm_osc_max_deg"] = float(max(x["arm_osc_deg"] for x in r))

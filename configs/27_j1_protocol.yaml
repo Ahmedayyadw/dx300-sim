@@ -1,0 +1,26 @@
+# L27 extension of 27_j1_cycle. Pilot executes one episode per seed.
+seeds: [0,1,2]
+soil: clay
+holds: 360
+# Provisional clay PD normalization from tools.j1_verify on smoke-v3. No ranking.
+angle_rad: 0.034840732942586966
+drive_kJ: 432.6553403803309
+terminal_rad: 0.025794013812935918  # retain original eligibility threshold
+peak_deg: 3.729186267105867
+# Mass reference comes from the common dig before any policy actions.
+mass_rtol: 1e-6
+window: 5
+span: 0.02
+cycles: 270
+block: 10
+pilot_cycles: 1
+holdout: [sand,gravel]
+sac:
+  learning_rate: 0.0003
+  gamma: 1.0
+  learning_starts: 100
+  ent_coef: auto
+  batch_size: 256
+  tau: 0.005
+  train_freq: 1
+  gradient_steps: 1

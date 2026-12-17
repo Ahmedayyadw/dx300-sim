@@ -1,0 +1,7 @@
+dimension,official_m,model_m,error_pct
+A max digging reach,10.745,10.783,0.35
+B max digging reach (ground),10.55,10.62,0.66
+C max digging depth,7.38,7.498,1.6
+F max digging height,10.31,10.169,-1.36
+G max bucket-pin height,8.855,8.622,-2.63
+L min digging reach (ground),0.625,0.639,2.32

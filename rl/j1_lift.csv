@@ -1,0 +1,2 @@
+load_kN,boom_bar,stick_bar,bucket_bar,forceTestMaxActiveCylPr,forceTestMaxReactiveCylPr,Boom_Cylinder_To_Boom,Boom_Cylinder_To_Chassis,Boom_To_Chassis,Boom_To_Stick,Bucket_Cylinder_To_Linkage,Bucket_Cylinder_To_Stick,Bucket_To_Linkage,Stick_Cylinder_To_Boom,Stick_Cylinder_To_Stick,Stick_To_Bucket,Stick_To_Linkage
+122.790783220479,350,35.7667708695314,19.2819837267463,350,400,1161.68328379537,1164.7392577239,1062.25733449984,129.005767958995,80.5721143467389,28.0273125627471,32.1591976626152,64.8634283297416,62.3532699409679,156.721489934834,18.1493030164505

@@ -1,0 +1,9 @@
+# 950106-00075E SP002026 p.17 and SP000068, K5V140 catalog maximum
+rated_PS: 200
+rated_rpm: 1900
+maximum_cc_rev: 140
+# SP001751 p.24
+test_kgf_cm2: [100,135,180,240,320]
+# Visual sensitivity bracket only. SP002026 Fig 3 at 1500 rpm.
+graph_rpm: 1500
+graph_PS: [170, 175, 180]

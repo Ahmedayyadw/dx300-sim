@@ -1,0 +1,11 @@
+# Lab 15 baseline, half fill, fill and dump
+switch_s: 5.0
+payloads:
+  baseline: [2286, 2286]
+  fill_half: [1143, 2286]
+  fill: [0, 2286]
+  dump: [2286, 0]
+# Lab 09d, one independent fractional error per torque observation
+noise_sd: 0.05
+settling_fraction: 0.02
+modes: [raw, weighted]

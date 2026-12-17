@@ -101,7 +101,8 @@ def main(cfg: DictConfig):
     set_global_seed(cfg.seed)
     run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
     t0 = time.time()
-    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses)
+    p = C.setup(payload_kg=0.0, relief=cfg.plant.relief, boom_losses=cfg.plant.boom_losses,
+                bucket_L=cfg.plant.get('bucket_L', 1.60))
     wps = OmegaConf.to_container(cfg.waypoints, resolve=True)
     ref = Y.Reference(wps, cfg.reference.vmax, cfg.reference.amax, dwell=cfg.reference.dwell)
     ctrl = Y.CyclePD(p, kp=cfg.controller.kp, kd=cfg.controller.kd)
@@ -120,21 +121,21 @@ def main(cfg: DictConfig):
             r[f'F_{k}_peak_kN'] = round(v, 1)
         for j, n in enumerate(['swing', 'boom', 'arm', 'bucket']):
             r[f'E_drive_{n}_kJ'] = round(float(ph['E_drive_kJ'][j]), 1)
-            r[f'E_regen_{n}_kJ'] = round(float(ph['E_regen_kJ'][j]), 1)
+            r[f'E_negative_{n}_kJ'] = round(float(ph['E_negative_kJ'][j]), 1)
         rows.append(r)
     with open(pre + '_phases.csv', 'w', newline='') as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     figures(h, ref, pre)
     err_end = np.degrees(np.abs(h['q'][-1] - h['q_ref'][-1]))
     track = np.degrees(np.max(np.abs(h['q'] - h['q_ref']), axis=0))
-    E_drive = float(sum(ph['E_drive_kJ'].sum() for ph in s)); E_regen = float(sum(ph['E_regen_kJ'].sum() for ph in s))
-    metrics = dict(cycle_s=round(ref.T, 2), E_drive_kJ=round(E_drive, 1), E_regen_kJ=round(E_regen, 1),
+    E_drive = float(sum(ph['E_drive_kJ'].sum() for ph in s)); E_negative = float(sum(ph['E_negative_kJ'].sum() for ph in s))
+    metrics = dict(cycle_s=round(ref.T, 2), E_drive_kJ=round(E_drive, 1), E_negative_kJ=round(E_negative, 1),
                    p_max_bar=[round(float(v), 1) for v in np.max(np.abs(h['pressure_bar']), axis=0)],
                    pin_A_max_kN=round(float(np.nanmax(h['pins_kN']['A'])), 1),
                    track_err_max_deg=[round(float(v), 2) for v in track],
                    end_err_deg=[round(float(v), 3) for v in err_end], wall_s=round(time.time() - t0, 1))
     for ph in rows:
-        print(ph['phase'], {k: v for k, v in ph.items() if k.startswith(('p_', 'E_drive', 'E_regen'))})
+        print(ph['phase'], {k: v for k, v in ph.items() if k.startswith(('p_', 'E_drive', 'E_negative'))})
     print(metrics)
     run.finish(metrics)
 

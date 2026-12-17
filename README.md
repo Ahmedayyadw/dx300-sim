@@ -1,10 +1,33 @@
-# DX300 front attachment: 8-DOF digital twin, force atlas and controller benchmark
+# DX300 front attachment simulation and controller benchmarks
 
-> A validated 8-DOF flexible-joint model of the Doosan DX300 front attachment (swing, boom, arm, bucket, with oil-spring hydraulics), every pin and cylinder force over a real working cycle, nine design load cases, and a controller benchmark: on 100 unseen boom moves the economical PD (0 % misses, 0.47 cm, 142.2 kJ) is not beaten by residual SAC, plain SAC or behaviour cloning.
+[17 December scientific corrections](docs/j1_corrections.md) · The current 18 s clay command exceeds pooled inlet flow. Treat older benchmark tables as historical. Full L27 is on hold.
+
+[17 December evidence review](docs/j1_evidence.md) · See the machine configuration audit, L23 envelope failures, pump limits, archived Simscape scores and measured loader sampling test.
+
+[17 December recovery report](docs/j1_recovery.md) · See the three L27 pilot comparisons, updated workbook and fixed-load Simscape timing study.
+
+[17 December morning report](docs/j1_morning.md) · See the [paired controller plot](rl/j1_common.pdf), [Simscape duty comparison](rl/j1_duty.pdf) and [loaded cycle preview](rl/j1_energy_frame.png).
+
+The model couples swing, boom, arm and bucket motion to four compliant actuators.
+The results below come from simulation. Brochure comparisons constrain geometry,
+and field validation of pressures, loads and energy remains open.
+
+[J1 Plan v3 and evidence for every lab](docs/j1_plan_v3_audit.md) · [Engineering review](docs/engineering_review.md) · [3D-4 MATLAB commands and results](docs/moving_arm.md) · [Soil sensitivity](docs/soil_sensitivity.md)
+
+**J1 status, 16 December 2026.** L24 meets its simulated timing target.
+[L25 mechanical balance](docs/j1_execution.md) met the 1% numerical screen.
+The sand arm force check failed with payload weight alone (13.39%) and passed
+with a prescribed inertial wrench (5.32%). See the [loaded comparison](rl/j1_inertia.pdf)
+and [simulated clay cycle](rl/j1_cycle.png). The repository's “Lab 27” digging mode
+extends L26, and its “Lab 28” soil sweep supports the soil analysis.
+[Nine matched L26 runs](rl/j1_l26.csv) compare post-dig control. The separate
+[Simscape Fluids demo](rl/j1_pump.pdf) demanded 544 kW at peak, well above
+the engine reference. Exclude it from machine consumption estimates.
+The original J1 L27 full-cycle SAC and L28 common benchmark remain open.
 
 ![Energy vs accuracy on the full model at 323.6 bar: economical PD, residual SAC, plain SAC and behaviour cloning](rl/20_p1_energy_accuracy_relief3236.png)
 
-*Mean mechanical energy per move vs mean boom-tip error on the 8-DOF model, 100 unseen moves (seed 123), main relief 323.6 bar; learners: 3 seeds, 100k steps each. Written by `python rl/20_p1_summary.py --pd 15e_flex8dof_pd_relief3236.csv --eval 19b_flex8dof_eval100_relief3236.csv --suffix _relief3236`. All values are simulation results; arm and bucket pins are ESTIMATED.*
+*Mean mechanical energy per move vs mean boom-tip error on the 8-DOF model, 100 unseen moves (seed 123), main relief 323.6 bar; learners: 3 seeds, 100k steps each. Historical figure from Lab 20. All values are simulation results; arm and bucket pins are ESTIMATED.*
 
 ![stable-baselines3](https://img.shields.io/badge/stable--baselines3-2.9.0-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C?logo=pytorch&logoColor=white)
@@ -17,26 +40,14 @@
 
 Master's thesis work, Automotive Mechatronics M.Sc., Istanbul Okan University (advisor: Dr. Can Gökçe), on a digital twin of a Doosan DX300 hydraulic excavator. The repo has two parts:
 
-1. **Full front attachment (current, Labs 14–21, paper P1).** A 4-joint, 8-DOF model: each joint has a link angle q and an actuator angle θ joined by the trapped oil as a spring. It is checked against official DX300 data, driven through a full dig-and-dump cycle with every force recorded, used for a set of design checks (the force atlas), and used as the plant for a controller benchmark.
+1. **Full front attachment (Labs 14–26, B1 and supporting studies).** An eight-degree-of-freedom model for controller comparisons, force reconstruction and soil sensitivity.
 2. **Boom-only study (Labs 03–13, archived below).** Energy vs accuracy for learned control (SAC, TD3, PPO, BC, CQL, IQL) of the boom joint alone. Result: no learned controller beats a tuned PID with a payload estimator.
 
 ## Results: full front attachment
 
-### Key numbers
+Main relief is 330 kgf/cm² (323.61945 bar). Earlier runs used 330 bar. The B1 and P1 boom benchmarks use a 1.60 m bucket radius. The current cycle configs use 1.802 m identified from a digging-force target.
 
-| | Model | Official / check |
-|---|---|---|
-| Bucket digging force (ISO, LC1) | 159.3 kN | 188.3 kN (DX300LCA), ratio 0.85 |
-| Arm digging force (ISO, LC2) | 121.8 kN | 129.5 kN (DX300LC-5), ratio 0.94 |
-| Max digging depth | 7.27 m | 7.36 m (−1 %) |
-| Max reach / height | 11.53 / 11.40 m | 10.745 / 10.33 m (+7 % / +10 %, estimated closed lengths) |
-| Working cycle (Lab 21) | 23.9 s, 453.8 kJ drive, 293.5 kJ recoverable | — |
-| Peak forces in the cycle | boom cylinders 586 kN, boom foot A1 519 kN, B3 154 kN | swing 235 bar < 275 bar relief |
-| Python vs MATLAB / GNU Octave | same numbers | all link force sums close at 0.000 kN |
-
-The main relief is 330 kgf/cm² = **323.6 bar** (DX300LCA brochure); before 14 Dec 2026 the model used 330 bar (2 % high). All tables below use 323.6 bar unless noted.
-
-### Controller benchmark (paper P1)
+### Controller benchmark (P1, original cohort)
 
 Boom moves on the 8-DOF model (arm and bucket held), 100 unseen moves, full bucket (2,286 kg), 323.6 bar. Mean ± std over seeds ([rl/20_p1_summary_relief3236.csv](rl/20_p1_summary_relief3236.csv)).
 
@@ -48,7 +59,11 @@ Boom moves on the 8-DOF model (arm and bucket held), 100 unseen moves, full buck
 | Plain SAC | 3 | 34.0 ± 26.6 | 17.10 ± 6.82 | 35.34 | 158.1 ± 4.7 | +11.2 |
 | Behaviour cloning | – | 98.0 | 30.09 | 43.60 | 139.4 | −2.0 |
 
-A physics-based controller with gravity feed-forward on a validated model sets a strong baseline; learning comes closest as a residual on top of it. Pump energy per move and seed statistics: Lab 20b ([rl/20b_seed_stats.py](rl/20b_seed_stats.py)).
+PD has the lowest mean error in this P1 table. Behaviour cloning uses less absolute work with substantially larger errors. [Lab 20b](rl/20b_seed_stats.py) computes pump estimates and seed statistics.
+The [later cohort](rl/20_p1_summary_final.csv) includes four replacement SAC models,
+retrained BC and B1. Its plain SAC miss rate is 30.333% and its BC miss rate is
+78%. Do not combine the two cohorts. The original summary script selects BC
+by log order, so check the selected run before regenerating the historical figure.
 
 ### Lab 21: one dig-and-dump cycle, every force recorded
 
@@ -56,16 +71,11 @@ A physics-based controller with gravity feed-forward on a validated model sets a
 
 *Dig → lift → swing to truck → dump → swing back, 23.9 s, payload 2,286 kg (1.27 m³ × 1,800 kg/m³, density ESTIMATED), no soil forces. Written by `python rl/21_flex8dof_cycle.py`; joint angles in [rl/21_flex8dof_cycle_motion.png](rl/21_flex8dof_cycle_motion.png), pressures in [rl/21_flex8dof_cycle_pressures.png](rl/21_flex8dof_cycle_pressures.png).*
 
-Energy: 453.8 kJ drives the joints (boom 321, arm 67, swing 50, bucket 16 kJ); 293.5 kJ flows back from the joints (boom lowering 241, swing braking 44 kJ) and is the opening for energy recovery.
+The [rounded phase data](rl/21_flex8dof_cycle_phases.csv) sum to 447.8 kJ of drive work and 287.6 kJ of negative work. The [21b relief-corrected phases](rl/21b_flex8dof_cycle_relief3236_phases.csv) sum to 453.7 and 293.5 kJ respectively. Actual energy recovery would depend on a separate circuit and its losses.
 
 ### Force atlas: design checks (MATLAB, `matlab/flex8dof/run_12_force_atlas.m`)
 
-- **DC1 free-body diagrams:** boom, arm and bucket at rest and at the worst cycle instant; the force sum on every link is 0.000 kN.
-- **DC2 decomposition:** every cylinder force = gravity + inertia + centrifugal/Coriolis (exact to 1.8e-14). Gravity is the base load, inertia appears at starts and stops, Coriolis is small at this speed.
-- **DC3 nine load cases:** digging at relief loads B3 (≈ 675–691 kN), C4 (≈ 363–392 kN) and the bucket linkage (≈ 377–379 kN), 4–8× the working cycle; the boom cylinder at relief puts up to 979 kN on A1 (1.88× the cycle peak); payload limit at relief 5,700 kg (2.5× the cycle payload).
-- **DC4 speed:** at 1.5× speed the swing reaches relief (287 bar), the machine falls 17.5° behind, B3 rises to 225 kN and energy to 615 kJ: about 24 s per cycle is near this machine's limit without soil.
-
-Details: [matlab/flex8dof/README.md](matlab/flex8dof/README.md).
+The [MATLAB force atlas](matlab/flex8dof/README.md) covers free-body balances, decomposition of actuator forces, static load cases and speed sensitivity. Keep historical atlas inputs separate from the current cycle geometry and relief settings.
 
 ### Labs 14–21
 
@@ -78,7 +88,71 @@ Details: [matlab/flex8dof/README.md](matlab/flex8dof/README.md).
 | 18 | Sensitivity of the PD, ± 20 % per parameter, β = 1.0 GPa, friction × 1.6 | Mean boom-tip error 0.23–0.65 cm (nominal 0.42); friction has the largest effect, β mostly changes the bucket tip ([rl/18_flex8dof_sensitivity.csv](rl/18_flex8dof_sensitivity.csv)). |
 | 19 | Evaluation of the trained SAC models on the 100 unseen moves (19b at 323.6 bar) | See the benchmark table. |
 | 20 | P1 summary table and figure (20b: seed statistics and pump energy) | Figure at the top. |
-| 21 | Full working cycle with every pin, cylinder and pressure; MATLAB mirror, 3D animation and force atlas | 23.9 s, 453.8 / 293.5 kJ, A1 peak 519 kN. |
+| 21 | Full working cycle with every pin, cylinder and pressure; MATLAB mirror, 3D animation and force atlas | 21b rounded phases, 23.9 s, 453.7 / 293.5 kJ, A1 peak 519 kN. |
+
+### B1 • Model-based boom controllers
+
+[Command limit only](rl/b1_summary.csv) · [Command and oil torque limits](rl/b1_summary_cap.csv)
+
+The following means use the same 100 full-bucket moves per controller, seed 123,
+10 s per move, and a common payload estimator. Error is the terminal **boom-tip**
+arc error, not bucket position. Pressure is the highest positive boom reading.
+
+| Controller | Error, uncapped → capped (cm) | Peak, uncapped → capped (bar) | Capped p95 error (cm) | Capped absolute work (kJ) | Capped pump estimate (kJ) |
+|---|---:|---:|---:|---:|---:|
+| PD | 0.471 → 0.471 | 326.785 → 323.619 | 0.734 | 142.295 | 113.371 |
+| LQR | 0.177 → 0.176 | 336.118 → 323.619 | 0.266 | 146.974 | 117.161 |
+| ADRC | 0.191 → 0.192 | 326.785 → 323.619 | 0.526 | 161.265 | 126.845 |
+
+LQR reduced mean baseline error versus PD at higher absolute work. On the capped
+empty-to-full variant, ADRC had the smallest mean error (0.472 cm versus 0.783 cm
+for LQR and 2.007 cm for PD). All 12 capped rows report zero misses over 20 cm.
+The cap enforces a bound algebraically. The [two-direction audit](docs/engineering_review.md#oil-model-and-relief)
+also checks rod-side peaks. No dynamic relief valve was tested.
+
+### Labs 22–25b • Digging resistance, reach and loads
+
+| Study and data | Result and interpretation |
+|---|---|
+| [22 • Prescribed path](rl/22_bucket_soil_peaks.csv) | Peak total force including soil weight and inertia was 28.101 kN for sand, 75.022 kN for clay and 47.254 kN for gravel. Corrected clay arm torque demand reached 59.0% of the applicable directional limit. |
+| [23 • Working range](rl/23_working_range.csv) | Six modeled dimensions differ from the brochure by −2.63% to +2.32%. Largest absolute relative discrepancy is bucket-pin height (8.622 versus 8.855 m). |
+| [24 • Overlapped lift and swing](rl/24_flex8dof_cycle_fast_phases.csv) | Rounded phases total 18.02 s and 440.5 kJ drive work. Peak swing pressure is 256.5 bar. The simulation prescribes payload and omits digging resistance. Shared flow remains unverified. |
+| [25 • Closed-loop soil](rl/25_cycle_soil_summary.csv) | For clay, boom PD alone collects 19 kg at 0.014 m maximum depth. With the actuator loop during digging it collects 1,381 kg at 0.262 m, with peak contact force 54.3 kN and dig arm pressure 138.8 bar. |
+| [25b • Pin reactions](rl/25b_pin_loads_soil.csv) | For the latter clay case the in-plane dig peaks at A, B3 and C4 are 331.5, 307.5 and 163.3 kN. These are simulated reactions, with no stress or fatigue margin inferred. |
+
+Lab 22 uses a prescribed path and a different force definition from Lab 25. Its
+old clay arm relief estimate of 126.5% used the wrong external torque sign and
+is superseded. The soil strengths and penetration resistance are ESTIMATED.
+
+### J1 L26 • Comparing like payloads
+
+[Three controllers, two digging modes and four conditions](rl/26_cycle_controllers.csv)
+
+In Lab 26, PD, LQR and ADRC acting throughout the clay cycle collect 19, 119 and
+228 kg respectively. Their energy totals correspond to different amounts of work.
+In the digging-mode extension the same actuator loop drives the dig for all three. The table compares
+the subsequent controllers at equal collected mass within each row.
+
+| Soil | Mass (kg) | Fill (%) | Drive work PD / LQR / ADRC (kJ) | Peak boom error PD / LQR / ADRC (°) |
+|---|---:|---:|---:|---:|
+| Sand | 1,625 | 80.0 | 441.9 / 438.2 / 445.7 | 2.27 / 1.47 / 2.55 |
+| Clay | 1,381 | 60.4 | 507.7 / 504.3 / 511.3 | 2.25 / 1.45 / 2.50 |
+| Gravel | 1,615 | 66.9 | 503.5 / 499.8 / 507.3 | 2.27 / 1.47 / 2.55 |
+
+LQR had the lowest cycle drive work and peak boom error in these three matched
+simulations. The differences do not establish fuel savings on an excavator.
+
+### Supporting soil study • Cohesion and friction angle (repository Lab 28)
+
+[Study and reproduction commands](docs/soil_sensitivity.md) · [Grid CSV](rl/28_soil_sensitivity.csv)
+· [Refinement CSV](rl/28_corner.csv) · [Vector figure](rl/28_soil_sensitivity.pdf)
+
+At 25 ms the 20 synthetic soil combinations produced peak contact forces of
+17.03–91.01 kN. Halving the update period from 50 to 25 ms changed drive work by
+at most 0.28% but contact peaks by up to 18.49%. Use the finer runs for sensitivity
+checks before interpreting structural loads.
+
+![Closed-loop soil sensitivity at two update periods](rl/28_soil_sensitivity.png)
 
 ## Repository structure
 
@@ -88,7 +162,7 @@ dx300-sim/
 │   ├── flex8dof.py        8-DOF model: parameters, cylinder kinematics, oil-spring stiffness, relief limits, dynamics, forces
 │   ├── flex8dof_dyn.py    closed-form M(q), G(q), h(q, q̇) (generated by matlab/flex8dof/gen_fastdyn.py)
 │   ├── flex8dof_pins.py   pin forces of every link (Newton, bucket inward)
-│   ├── flex8dof_ctrl.py   economical PD, scenarios, payload handling
+│   ├── flex8dof_ctrl.py   PD, LQR, ADRC, scenarios, payload handling
 │   ├── flex8dof_cycle.py  working-cycle reference, controller and phase summary (Lab 21)
 │   ├── flex8dof_env.py    Gymnasium env of the boom on the 8-DOF model (plain and residual)
 │   └── dx300_params.py, boom_geometry.py   boom-only study (6.245 m boom, pins, end stops)
@@ -98,7 +172,7 @@ dx300-sim/
 │   ├── lab08a/            Simscape Multibody + Fluids boom model (boom-only study)
 │   └── lab09b2/           Simscape energy runs (boom-only study)
 ├── paper/               boom paper sources and figures
-├── configs/             Hydra configs of Labs 15–21 (every run is logged in runs/runs.csv)
+├── configs/             Hydra configs including the soil study
 ├── runs/                run log (runs.csv); trained models stay local (gitignored)
 ├── ml/                  early fault detection experiments
 ├── docs/                design notes, parameter audit, payload estimator
@@ -117,8 +191,8 @@ Run everything from the repo root.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-pytest
+pip install -r requirements.txt -r requirements-math.txt
+python -m pytest -q
 ```
 
 The Lab 13 offline learners (BC, CQL, IQL) run in a separate environment, `.venv-d3rlpy`, with d3rlpy 2.8.1 ([docs/13_benchmark.md](docs/13_benchmark.md)). It is separate because d3rlpy pins gymnasium 1.0.0, while `.venv` has 1.4.0:
@@ -132,13 +206,16 @@ python -m venv .venv-d3rlpy
 
 Run everything from the repo root with `.venv` active. Trained models are not in the repo (`*.zip` is gitignored); the report and figure commands read result files that are.
 
-### Full front attachment (Labs 15–21)
+### Full front attachment
 
 Reports and figures from the committed result files:
 
 ```bash
 python rl/20_p1_summary.py --pd 15e_flex8dof_pd_relief3236.csv --eval 19b_flex8dof_eval100_relief3236.csv --suffix _relief3236
-python rl/21_flex8dof_cycle.py            # Lab 21 cycle, about 20 s
+python rl/21_flex8dof_cycle.py
+python tools/b1_table.py
+python tools/b1_table.py --suffix _cap
+python tools/soil_figure.py
 ```
 
 Train and evaluate (long runs, own terminal):
@@ -158,25 +235,26 @@ Force atlas in MATLAB (about 2–3 min):
 matlab -batch "cd('matlab/flex8dof'); run_12_force_atlas"
 ```
 
-## Method (full front attachment)
+## Equations and scope
 
-- **Model:** [dx300sim/flex8dof.py](dx300sim/flex8dof.py). Link side `M(q)q̈ + h(q,q̇) + G(q) = K(θ − q) + D(θ̇ − q̇) − JᵀF_ext`, actuator side `J_a θ̈ + B θ̇ + K(θ − q) + D(θ̇ − q̇) = τ`. Oil-spring stiffness `k = β(A_A²/V_A + A_B²/V_B) a²` with β = 1.5 GPa, pose-dependent through the cylinder volumes and moment arms. Solved stiff (Radau in Python, ode15s in MATLAB).
-- **Geometry:** boom pins from DX300 data; arm and bucket pins from the MathWorks Simscape excavator (ESTIMATED); bucket cylinder through the four-bar linkage (dead point at q₄ ≈ 29.4°).
-- **Hydraulics:** official cylinder sizes (boom 2 × 140/95 × 1,440 mm, arm 150/105 × 1,755 mm, bucket 140/90 × 1,150 mm), pump flow 2 × 247 L/min, main relief 323.6 bar, swing relief 275 bar, boom friction and pump-flow limit.
-- **Benchmark:** boom moves between random targets, the same 100 unseen moves for every controller (seed 123); miss = boom-tip error over 20 cm; energy = mechanical work at the joint, plus pump energy (Lab 20b).
+Using the signed external force **on the bucket**, the link balance is
+`M(q)q̈ + h + G = s + J_tipᵀ F_ext`. The actuator balance is
+`Jₐ θ̈ + Bθ̇ + s = τ_limited − τ_losses`. Before optional clipping,
+`s = K(q)(θ − q) + D(θ̇ − q̇)`. Cylinder stiffness is
+`β a²(A₁²/V₁ + A₂²/V₂)`, with effective bulk modulus 1.5 GPa and signed
+moment arm a in m/rad. The [engineering review](docs/engineering_review.md)
+defines the parameters, units, controller and soil equations, reaction forces
+and energy accounting. Absolute boom work, positive cycle work and estimated
+pump input have different definitions.
 
-## Limitations (full front attachment)
-
-- **Estimated geometry.** Arm and bucket pins and cylinder closed lengths are not DX300 data yet, so reach and height are 7 % and 10 % too large; bucket mass and material density are estimated.
-- **No soil model in the cycle.** Lab 21 has no digging forces; DC3 uses static forces at the tip. Tipping and track loads are not modelled.
-- **Swing relief units.** The model uses 275 bar; if the brochure value is 275 kgf/cm², it is 269.7 bar (to confirm with the dealer).
-- **Benchmark scope.** The P1 benchmark moves the boom only; a full-arm benchmark, LQR, ADRC, computed torque and a robustness study are in progress. Behaviour cloning reuses the model trained on 330 bar data.
-
-## Roadmap
-
-- **P1 (IEEE ICVES 2027):** full-arm benchmark, LQR, ADRC and computed-torque baselines, robustness to model error, pump-energy ranking.
-- **P2:** soil forces, the hydraulic circuit and energy recovery (293.5 kJ per cycle).
-- **Thesis digital twin:** full arm (this repo) → electromechanical system and powertrain → electrical system and batteries; fault detection on the same twin.
+The [3D-4 check](docs/moving_arm.md) compares the same unloaded, zero-swing
+trajectory in Python and Simscape. The initialized, unshifted arm fails the
+provisional screen (14.26 mm travel RMSE and 13.91% normalized force RMSE).
+A one-second stationary lead-in and two 5 ms input filter stages reduce
+the arm errors to 1.431 mm and 5.91% at a 0.5 ms maximum solver step,
+without preview. All three axes pass this unloaded screen. The [sampling
+check](rl/3d4_sampling.pdf) shows why the same conclusion cannot be applied
+to peaks. The loaded comparison uses imposed motion and shared forces. Physical validation remains open.
 
 ## Archive: boom-only study (Labs 03–13)
 
@@ -346,7 +424,7 @@ matlab -batch "cd('matlab/lab08a'); stage4_run"
 
 ## Citation
 
-Paper P1 under preparation (target: IEEE ICVES 2027). Until publication, cite the repository via [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
+The J1 venue decision is pending. Until publication, cite the repository via [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button).
 
 ## Author
 

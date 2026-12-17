@@ -1,0 +1,369 @@
+"""Trajectory retiming and strict shared-supply verification for the DX300 cycle.
+
+Preserves the 18 s reference (configs/24_flex8dof_cycle_fast.yaml) as the failing
+control. Constructs separate stretched references, recomputes full closed-loop
+dynamics (with soil contact and optional pose-updated Cartesian tip force), and
+screens both pooled (494 L/min) and provisional dual-bank (2 x 247 L/min) limits.
+Diagnostic only; does not modify historical configs or committed CSVs.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.integrate import solve_ivp, trapezoid
+
+from dx300sim import bucket_soil as B
+from dx300sim import flex8dof as F
+from dx300sim import flex8dof_ctrl as C
+from dx300sim import flex8dof_cycle as Y
+from dx300sim import flex8dof_pins as P
+from dx300sim.j1_cycle_env import CycleEnv
+from dx300sim.j1_hydraulics import PROVISIONAL_CONFLUENCE, pump_demand
+from tools.j1_duty import excess
+from tools.j1_energy import storage
+from tools.j1_protocol import config
+from tools.j1_screen import NET_KW
+
+
+class RetimedReference:
+    """Stretch selected segments of a Reference while keeping waypoint poses exact."""
+
+    def __init__(self, base_ref, factor=1.0, segments=None):
+        if not np.isfinite(factor) or factor <= 0:
+            raise ValueError("Retiming factor must be positive and finite")
+        targets = None if segments is None else set(segments)
+        self.wp = [w.copy() for w in base_ref.wp]
+        self.segments = []
+        self._limits = []
+        t = 0.0
+        for s in base_ref.segments:
+            f = float(factor) if (targets is None or s["name"] in targets) else 1.0
+            dwell = s["t_end"] - s["t_move"]
+            tm = s["T"] * f
+            self.segments.append(
+                dict(
+                    index=s["index"],
+                    name=s["name"],
+                    t_start=t,
+                    t_move=t + tm,
+                    t_end=t + tm + dwell,
+                    d=s["d"].copy(),
+                    T=tm,
+                    payload=s["payload"],
+                )
+            )
+            self._limits.append((base_ref.vmax / f, base_ref.amax / (f * f)))
+            t += tm + dwell
+        self.T = t
+
+    def segment_at(self, t):
+        for s in self.segments:
+            if t < s["t_end"] - 1e-12:
+                return s
+        return self.segments[-1]
+
+    def __call__(self, t):
+        s = self.segment_at(t)
+        q0 = self.wp[s["index"]]
+        tau = t - s["t_start"]
+        vmax, amax = self._limits[s["index"]]
+        pos, vel = np.zeros(4), np.zeros(4)
+        for j in range(4):
+            pos[j], vel[j] = Y._trap(tau, s["d"][j], vmax[j], amax[j], s["T"])
+        return q0 + pos, vel
+
+
+def simulate_cycle(
+    cfg,
+    ref,
+    *,
+    cartesian=False,
+    contact_parts=1,
+    supply=None,
+    method="Radau",
+    fine_s=0.0025,
+    engine_rpm=1900.0,
+    bank_weights=PROVISIONAL_CONFLUENCE,
+    fill_mode="vertical_gate",
+    record_trace=False,
+):
+    """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace)."""
+    env = CycleEnv(cfg)
+    env.reset(seed=cfg.seed)
+    dt = env.dt
+    n_ctrl = round(ref.T / dt)
+    base = dict(env.base, cartesian_tip_force=bool(cartesian))
+    if supply is not None:
+        base["supply"] = dict(supply)
+    soil = B.SoilContact(cfg.soil, fill_mode=fill_mode)
+    payload = ref.segments[0]["payload"]
+    q0, _ = ref(0.0)
+    p = C.with_payload(base, payload)
+    u0 = q0 + np.linalg.solve(F.kvec(q0, p), F.fd.G(q0, p["P"]))
+    x = np.r_[q0, np.zeros(4), u0, np.zeros(4)]
+
+    initial_e = storage(x, p)
+    mass_j = soil_j = gross_j = neg_j = loss_j = net_j = gross_ex_j = neg_ex_j = 0.0
+    boom_errs = []
+    peak_ratio = peak_mismatch = 0.0
+    clipped_samples = 0
+    ts_all, q_all, qp_all, qm_all, p_ind_all, p_com_all, p_bnk_all, b1_all, b2_all = (
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+    )
+    seg_peaks = {
+        s["name"]: dict(
+            peak_lpm=0.0,
+            peak_bank_lpm=0.0,
+            peak_ind_kw=0.0,
+            peak_com_kw=0.0,
+            peak_ratio=0.0,
+        )
+        for s in ref.segments
+    }
+    strict_error = None
+    limit_lpm = base["Q"] * 60000.0
+
+    for k in range(n_ctrl):
+        t_ctrl = k * dt
+        seg = ref.segment_at(t_ctrl + 1e-9)
+        name = seg["name"]
+        dig = name == "dig"
+        parts = int(contact_parts) if dig else 1
+        h = dt / parts
+        samples = C.samples(h, fine_s)
+        qr, vr = ref(t_ctrl)
+        base_u = None if dig else env.pd.boom(x, qr, vr, env.base)
+
+        def command(t, y, pp):
+            tau = env.pd.actuator_loop(t, y, env.base, ref)
+            if not dig:
+                tau[1] = base_u
+            return tau
+
+        t_edges = np.linspace(k * dt, (k + 1) * dt, parts + 1)
+        for sub in range(parts):
+            t0 = float(t_edges[sub])
+            t1 = float(t_edges[sub + 1])
+            before = storage(x, p)
+            p_step = C.with_payload(base, payload)
+            if dig:
+                tau_ext = soil.step(x, ref(t0)[1], p_step, h)
+                p_step["tau_ext"] = tau_ext
+                p_step["F_tip_ext"] = soil.F_tip.copy()
+                payload = soil.m_s
+            else:
+                payload = soil.m_s if seg["payload"] > 0 else 0.0
+            p = C.with_payload(p_step, payload)
+            p["tau_fn"] = command
+            mass_j += storage(x, p) - before
+
+            grid = np.linspace(t0, t1, samples + 1)
+            try:
+                sol = solve_ivp(
+                    lambda s, y: F.dyn(s, y, p),
+                    (grid[0], grid[-1]),
+                    x,
+                    t_eval=grid[1:],
+                    method=method,
+                    rtol=cfg.rtol,
+                    atol=cfg.atol,
+                )
+                C.check_solution(sol, grid[1:])
+            except ValueError as exc:
+                strict_error = f"k={k}, sub={sub}, t0={t0:.4f}s ({name}): {exc}"
+                break
+
+            X = np.vstack([x, sol.y.T])
+            rates = []
+            pw_axes = []
+            sp = seg_peaks[name]
+            bw_seg = bank_weights[name] if isinstance(bank_weights, dict) else bank_weights
+            for s_t, y in zip(grid, X, strict=True):
+                tau_app = F.actuator_torque(s_t, y, p)
+                tau_req = F.actuator_torque(
+                    s_t, y, {kk: vv for kk, vv in p.items() if kk not in ("supply", "sat")} | {"sat": False}
+                )
+                if np.any(tau_req != tau_app):
+                    clipped_samples += 1
+                w = y[12:16]
+                v = y[4:8]
+                pdem = pump_demand(y[:4], w, tau_app, p, engine_rpm, bw_seg)
+                lo, hi = F.relief_limits(y[:4], p)
+                link = F.spring_torque(*y.reshape(4, 4), p)
+                rt = float(np.max(link / np.where(link >= 0, hi, lo)))
+                peak_ratio = max(peak_ratio, rt)
+                sp["peak_lpm"] = max(sp["peak_lpm"], pdem["total_lpm"])
+                sp["peak_bank_lpm"] = max(sp["peak_bank_lpm"], float(pdem["bank_lpm"].max()))
+                sp["peak_ind_kw"] = max(sp["peak_ind_kw"], pdem["independent_kw"])
+                sp["peak_com_kw"] = max(sp["peak_com_kw"], pdem["common_manifold_kw"])
+                sp["peak_ratio"] = max(sp["peak_ratio"], rt)
+
+                ts_all.append(s_t)
+                q_all.append(pdem["total_lpm"])
+                qp_all.append(pdem["powered_lpm"])
+                qm_all.append(pdem["makeup_lpm"])
+                p_ind_all.append(pdem["independent_kw"])
+                p_com_all.append(pdem["common_manifold_kw"])
+                p_bnk_all.append(pdem["bank_total_kw"])
+                b1_all.append(float(pdem["bank_lpm"][0]))
+                b2_all.append(float(pdem["bank_lpm"][1]))
+
+                pw, lo_w = F.drive_power(s_t, y, p)
+                pw_axes.append(pw)
+                damp = float(w @ p["B"] @ w + (w - v) @ p["D"] @ (w - v))
+                rates.append(
+                    (
+                        float(np.maximum(pw, 0.0).sum()),
+                        float(np.maximum(-pw, 0.0).sum()),
+                        float(lo_w.sum()),
+                        float(pw.sum() - lo_w.sum() - damp),
+                    )
+                )
+            dg, dn, dl, dnet = trapezoid(rates, grid, axis=0)
+            pw_arr = np.asarray(pw_axes, float)
+            for ax in range(4):
+                gross_ex_j += float(excess(grid, pw_arr[:, ax], 0.0))
+                neg_ex_j += float(excess(grid, -pw_arr[:, ax], 0.0))
+            gross_j += float(dg)
+            neg_j += float(dn)
+            loss_j += float(dl)
+            net_j += float(dnet)
+            end = X[-1].copy()
+            if dig:
+                if cartesian:
+                    soil_j += float(p["F_tip_ext"] @ (B.kin(end[:4], p)[0] - B.kin(x[:4], p)[0]))
+                else:
+                    soil_j += float(p["tau_ext"] @ (end[:4] - x[:4]))
+                _, extra = P.pitch_couples(end, p)
+                peak_mismatch = max(peak_mismatch, float(np.max(np.abs(extra))))
+            x = end
+        if strict_error is not None:
+            break
+        qr_end, _ = ref((k + 1) * dt)
+        boom_errs.append(float(qr_end[1] - x[1]))
+
+    ts_arr = np.asarray(ts_all, float)
+    q_arr = np.asarray(q_all, float)
+    if len(ts_arr) >= 2:
+        # Guard sub-ULP rounding between adjacent hold boundaries without altering timestamps.
+        if np.any(np.diff(ts_arr) < -1e-12):
+            raise RuntimeError("Non-monotonic simulation timestamp grid")
+        ts_arr = np.maximum.accumulate(ts_arr)
+        ex_l = float(excess(ts_arr, q_arr, limit_lpm) / 60.0)
+        over = ts_arr[q_arr > limit_lpm]
+        first_over = float(over[0]) if len(over) else None
+    else:
+        ex_l = 0.0
+        first_over = None
+
+    m_s = float(soil.m_s)
+    errs = np.asarray(boom_errs, float) if boom_errs else np.array([np.nan])
+    dig_s = float(ref.segments[0]["t_end"] - ref.segments[0]["t_start"])
+    summary = dict(
+        feasible=strict_error is None and (first_over is None),
+        strict_feasible=(strict_error is None) if supply is not None else None,
+        strict_error=strict_error,
+        method=method,
+        cartesian=bool(cartesian),
+        contact_ms=dt * 1000.0 / contact_parts,
+        cycle_s=float(n_ctrl * dt),
+        dig_s=dig_s,
+        payload_kg=m_s,
+        gross_kJ=gross_j / 1000.0,
+        negative_kJ=neg_j / 1000.0,
+        gross_exact_kJ=gross_ex_j / 1000.0,
+        negative_exact_kJ=neg_ex_j / 1000.0,
+        recovered_kJ=0.0,
+        net_exact_kJ=(gross_ex_j - neg_ex_j) / 1000.0,
+        quad_bias_J=gross_j - gross_ex_j,
+        loss_kJ=loss_j / 1000.0,
+        specific_kJ_per_kg=(gross_j / 1000.0 / m_s) if m_s > 0 else float("nan"),
+        residual_J=net_j + soil_j + mass_j - (storage(x, p) - initial_e),
+        peak_lpm=float(q_arr.max()) if len(q_arr) else 0.0,
+        peak_powered_lpm=float(np.max(qp_all)) if qp_all else 0.0,
+        peak_makeup_lpm=float(np.max(qm_all)) if qm_all else 0.0,
+        first_over_494_s=first_over,
+        excess_L=ex_l,
+        peak_bank1_lpm=float(np.max(b1_all)) if b1_all else 0.0,
+        peak_bank2_lpm=float(np.max(b2_all)) if b2_all else 0.0,
+        peak_disp_cc_rev=float(q_arr.max()) * 1000.0 / engine_rpm / 2.0 if len(q_arr) else 0.0,
+        peak_ind_kw=float(np.max(p_ind_all)) if p_ind_all else 0.0,
+        peak_common_kw=float(np.max(p_com_all)) if p_com_all else 0.0,
+        peak_bank_kw=float(np.max(p_bnk_all)) if p_bnk_all else 0.0,
+        peak_link_ratio=peak_ratio,
+        peak_pin_mismatch_Nm=peak_mismatch,
+        clipped_samples=int(clipped_samples),
+        rms_boom_rad=float(np.sqrt(np.mean(errs**2))),
+        peak_boom_deg=float(np.degrees(np.max(np.abs(errs)))),
+        terminal_boom_rad=float(abs(errs[-1])),
+        segments=seg_peaks,
+    )
+    if not record_trace:
+        return summary
+    trace = dict(
+        t_s=ts_arr,
+        total_lpm=q_arr,
+        powered_lpm=np.asarray(qp_all, float),
+        makeup_lpm=np.asarray(qm_all, float),
+        ind_kw=np.asarray(p_ind_all, float),
+        common_kw=np.asarray(p_com_all, float),
+        bank_kw=np.asarray(p_bnk_all, float),
+        bank1_lpm=np.asarray(b1_all, float),
+        bank2_lpm=np.asarray(b2_all, float),
+    )
+    return summary, trace
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("dig", "uniform"), default="dig")
+    parser.add_argument("--factors", type=float, nargs="+", default=[1.0, 1.21656, 1.25, 1.30, 1.35])
+    parser.add_argument("--cartesian", action="store_true")
+    parser.add_argument("--parts", type=int, default=1)
+    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--eff", type=float, default=1.0)
+    parser.add_argument("--aux-kw", type=float, default=0.0)
+    parser.add_argument("--method", choices=("Radau", "BDF"), default="Radau")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+
+    cfg = config()
+    base_ref = CycleEnv(cfg).ref
+    segs = ("dig",) if args.mode == "dig" else None
+    supply = (
+        dict(shaft_kw=NET_KW, efficiency=args.eff, auxiliary_kw=args.aux_kw, reject_shortfall=True)
+        if args.strict
+        else None
+    )
+    rows = []
+    for f in args.factors:
+        ref = RetimedReference(base_ref, factor=f, segments=segs)
+        res = simulate_cycle(
+            cfg,
+            ref,
+            cartesian=args.cartesian,
+            contact_parts=args.parts,
+            supply=supply,
+            method=args.method,
+        )
+        res["mode"] = args.mode
+        res["factor"] = f
+        rows.append(res)
+        print(json.dumps(res, allow_nan=True), flush=True)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+
+if __name__ == "__main__":
+    main()

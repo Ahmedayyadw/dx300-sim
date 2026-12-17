@@ -1,0 +1,12 @@
+id,parameter_ids,conflict,decision,release_evidence
+C01,power.net power.report power.gross,146 vs 147 net and 151 gross,147 kW net optimistic ceiling only,Engine plate and matching rated curve
+C02,engine.torque torque.report,86 vs 90 kgf m,Keep brochure revision paired with engine,Serial and test standard
+C03,pump.frame pump.installed flow,140 frame vs 131 candidate displacement,No volumetric efficiency inference,Pump suffix and simultaneous rpm flow pressure case drain
+C04,swing.fullflow swing.surge,275 full flow vs 285 surge and locked service interval,No inferred cracking pressure,Bench pressure-flow traces and temperature
+C05,swing.model swing.total,129.29 speed ratio vs 133.377 tooth hypothesis,Preserve legacy ratio,Parts drawing and measured motor to house speed
+C06,boom.alt boom.mass,2250 vs 2330 kg,Use existing 2330 kg provisional,Weigh with defined hose and cylinder inclusion
+C07,bucket.alt bucket.mass,1090 vs 1120 kg,Keep historical surrogate,Bucket tag coupler and empty mass
+C08,boom.closed arm.closed bucket.closed,Sheet vs implemented lengths,Keep sheet separate until mounts and lengths are jointly credible,Measured pin centers at both stops
+C09,bucketForce armForce,177 and 131 kN vs distinct brochure force pairs,Do not fit lip from mixed standards,Force protocol mode pressure and pose
+C10,engine.speed,DE08TIS vs DL08,DE08TIS target and DX300LC DL08 excluded,Nameplate
+C11,I1 boom.tensor arm.tensor bucket.tensor,Slender rod vs isotropic CAD tensors,No loaded yaw parity,Principal axes and inertia identification

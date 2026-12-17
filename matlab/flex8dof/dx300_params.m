@@ -6,7 +6,8 @@ function p = dx300_params()
 %   SP000015 p.14/p.66 (same front as DX300LCA); LCA-SM = DX300LCA shop manual
 %   Pub. 950106-00075E (SP002026, SP002028, SP000031). DERIVED = own calculation.
 p.g  = 9.81;
-p.r0 = 0.60;  p.z0 = 2.00;           % boom foot pin: radius from swing axis, height (PH)
+p.r0 = 0.120; p.z0 = 1.85;           % boom foot pin: radius from swing axis, height. Shahna et al. 2026
+                                     % (Preprints.org 202610.1019, DX300LC-5); Lab 23 identified 0.101/1.761. Was 0.60/2.00 (PH)
 p.L  = [6.245 3.10 1.60];            % boom 6.245, arm 3.10 (official, LCA-BR); bucket (PH)
 p.lc = [2.90 1.30 0.70];             % pin -> centre of mass [m] (PH)
 p.m  = [2330 1050 1120];             % boom 2330, arm 1050 (official, M p.14); bucket 1120

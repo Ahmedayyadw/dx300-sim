@@ -67,6 +67,24 @@ def set_global_seed(seed: int) -> None:
         pass
 
 
+# Result files that runs write themselves (tracked so results are versioned). They do not change
+# what code produced a run, so they must not mark the next run as dirty (B1, 16 Dec 2026: the PD
+# run rewrote its CSV and runs.csv, which flagged the LQR and ADRC runs on the same commit).
+RESULT_PATHSPECS = (
+    ":(exclude)runs/",
+    ":(exclude)logs/",
+    ":(exclude,glob)**/*.csv",
+    ":(exclude,glob)**/*.csv.gz",
+    ":(exclude,glob)**/*.npz",
+    ":(exclude,glob)**/*.png",
+)
+
+
+def _git_dirty() -> bool:
+    """True if tracked code/config differs from HEAD (result files are ignored)."""
+    return bool(_git("status", "--porcelain", "--untracked-files=no", "--", ".", *RESULT_PATHSPECS))
+
+
 def _git(*args: str) -> str:
     try:
         out = subprocess.run(
@@ -165,7 +183,7 @@ def start_run(name: str, config, seed: int, runs_dir: Path | str | None = None) 
         "seed": seed,
         "started": started,
         "git_commit": _git("rev-parse", "HEAD"),
-        "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        "git_dirty": _git_dirty(),
         "command": " ".join([sys.executable, *sys.argv]),
         "host": platform.node(),
         "versions": _versions(),

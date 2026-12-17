@@ -122,8 +122,22 @@ class CyclePD:
         return G + p['Kp'] @ (th_ref - x[8:12]) + p['Kd'] @ (qd_ref - x[12:16])
 
 
-def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
-    """Simulate the cycle. p: model params (payload is set per segment from ref.segments)."""
+def controller_plant(p):
+    """Fixed nominal empty bucket for matched J1 controllers. No payload sensor assumed."""
+    return C.with_payload(p,0.) if p.get("nominal_control") else p
+
+
+def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1, soil=None, stiff_boom=()):
+    """Simulate the cycle. p: model params (payload is set per segment from ref.segments).
+    soil: optional bucket_soil.SoilContact (Lab 25): soil force on the bucket during the 'dig' segment, held over
+    each control step; the soil it collects becomes the payload of the loaded segments.
+    stiff_boom: segment names (e.g. ('dig',)) in which the boom runs on the model's continuous actuator
+    position loop (valve-like, as swing/arm/bucket) instead of the sampled economical PD (Lab 25 digging mode)."""
+    count = C.samples(dt,fine)
+    if hasattr(ctrl,"dt") and not np.isclose(ctrl.dt,dt):
+        raise ValueError("Controller dt differs from hold")
+    if hasattr(ctrl,"reset"):
+        ctrl.reset()
     q0, _ = ref(0.0)
     p = C.with_payload(p, ref.segments[0]['payload'])
     G0 = fd.G(q0, p['P'])
@@ -132,8 +146,9 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
     u = {'boom': G0[1]}
 
     def tau_fn(t, xx, pp):
-        tau = ctrl.actuator_loop(t, xx, pp, ref)
-        tau[1] = u['boom']
+        tau = ctrl.actuator_loop(t, xx, controller_plant(pp), ref)
+        if u['boom'] is not None:
+            tau[1] = u['boom']
         return tau
     p['tau_fn'] = tau_fn
     seg = ref.segments[0]
@@ -144,11 +159,25 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
         s = ref.segment_at(t0 + 1e-9)
         if s is not seg:
             seg = s
-            p = C.with_payload(p, seg['payload']); p['tau_fn'] = tau_fn
+            pay = seg['payload'] if (soil is None or seg['payload'] <= 0) else soil.m_s
+            p = C.with_payload(p, pay); p['tau_fn'] = tau_fn
+        if soil is not None:
+            p = dict(p)
+            if seg['name'] == 'dig':
+                p['tau_ext'] = soil.step(x, ref(t0)[1], p, dt)
+                p['F_tip_ext'] = soil.F_tip.copy()
+                p = C.with_payload(p, soil.m_s); p['tau_fn'] = tau_fn; p['tau_ext'] = p.get('tau_ext')
+            else:
+                p.pop('tau_ext', None)
+                p.pop('F_tip_ext', None)
         qr, qdr = ref(t0)
-        u['boom'] = ctrl.boom(x, qr, qdr, p)
+        u['boom'] = None if seg['name'] in stiff_boom else ctrl.boom(x, qr, qdr, controller_plant(p))
+        grid = np.linspace(t0,t0+dt,count+1)
         sol = solve_ivp(lambda t, xx: F.dyn(t, xx, p), [t0, t0 + dt], x, method='Radau',
-                        t_eval=np.linspace(t0, t0 + dt, int(round(dt/fine)) + 1)[1:], rtol=1e-6, atol=1e-8)
+                        t_eval=grid[1:], rtol=1e-6, atol=1e-8)
+        C.check_solution(sol,grid[1:])
+        if u["boom"] is not None and hasattr(ctrl,"applied"):
+            ctrl.applied(u["boom"], C.applied_mean(grid,np.vstack([x,sol.y.T]),p))
         x = sol.y[:, -1].copy()
         T.extend(sol.t); X.extend(sol.y.T); UB.extend([u['boom']]*len(sol.t)); PS.extend([p]*len(sol.t))
     T = np.array(T); X = np.array(X)
@@ -158,21 +187,32 @@ def run_cycle(p, ref, ctrl, dt=0.05, fine=0.01, pin_every=1):
 def _history(T, X, UB, PS, ref, ctrl, pin_every):
     n = len(T)
     h = dict(t=T, q=X[:, :4], qd=X[:, 4:8], th=X[:, 8:12], thd=X[:, 12:16],
-             q_ref=np.array([ref(t)[0] for t in T]), payload=np.array([pp['m'][2] - 1120.0 for pp in PS]))
+             q_ref=np.array([ref(t)[0] for t in T]), payload=np.array([pp.get('payload_kg', 0.0) for pp in PS]))
     tip = np.empty((n, 3)); Fc = np.empty((n, 3)); pr = np.empty((n, 4)); jv = np.empty((n, 3))
-    tau_app = np.empty((n, 4))
+    gross = np.empty((n, 4))
+    losses = np.empty_like(gross)
+    left = np.empty_like(gross)
+    left_loss = np.empty_like(gross)
+    # Evaluate both ends under the same held command, including payload jumps.
+    def sample(t, x, ub, pp):
+        def command(time, state, plant):
+            tau = ctrl.actuator_loop(time, state, controller_plant(plant), ref)
+            if ub is not None:
+                tau[1] = ub
+            return tau
+        return F.drive_power(t, x, dict(pp, tau_fn=command))
+
     for i, (t, x, ub, pp) in enumerate(zip(T, X, UB, PS)):
         r, z = F.tip(x[:4], pp)
         tip[i] = (r*math.cos(x[0]), r*math.sin(x[0]), z)
         _, Fi, pri, dps, R = F.forces(t, x, pp)
         Fc[i] = Fi; pr[i, :3] = pri/1e5; pr[i, 3] = dps/1e5; jv[i] = R[:, 2]/1e3
-        ta = ctrl.actuator_loop(t, x, pp, ref); ta[1] = ub          # as dyn(): command ...
-        tmin, tmax = F.relief_limits(x[:4], pp); ta = np.clip(ta, tmin, tmax)   # ... relief cap
-        if pp.get('boom_losses'):
-            ta = ta.copy(); ta[1] -= F.boom_losses(x[:4], x[13], pp)
-        tau_app[i] = ta
+        gross[i], losses[i] = sample(t, x, ub, pp)
+        if i:
+            left[i-1], left_loss[i-1] = sample(T[i-1], X[i-1], ub, pp)
     h.update(tip=tip, cyl_force_kN=Fc/1e3, pressure_bar=pr, joint_vertical_kN=jv,
-             power_kW=tau_app*X[:, 12:16]/1e3)
+             power_kW=gross/1e3, loss_kW=losses/1e3, net_power_kW=(gross-losses)/1e3,
+             left_power_kW=left[:-1]/1e3, left_loss_kW=left_loss[:-1]/1e3)
     idx = np.arange(0, n, pin_every)
     pins = {k: np.full(n, np.nan) for k in PIN_KEYS}
     for i in idx:
@@ -184,19 +224,44 @@ def _history(T, X, UB, PS, ref, ctrl, pin_every):
 
 
 def phase_summary(h, ref):
-    """Per segment: duration, peak |pressure| per actuator, peak pin forces, energy drive/regen."""
+    """Per segment: duration, peak |pressure| per actuator, peak pin forces, positive and negative work. No recovery credit."""
     out = []
     t = h['t']
-    for s in ref.segments:
-        m = (t >= s['t_start'] - 1e-9) & (t <= s['t_end'] + 1e-9)
-        tt = t[m]; P_ = h['power_kW'][m]
-        drive = np.array([np.trapezoid(np.clip(P_[:, j], 0, None), tt) for j in range(4)])
-        regen = np.array([np.trapezoid(np.clip(-P_[:, j], 0, None), tt) for j in range(4)])
-        out.append(dict(phase=s['name'], t_start=s['t_start'], duration=s['t_end'] - s['t_start'],
+    if len(t)<2 or not np.all(np.diff(t)>0):
+        raise ValueError("Expected increasing sample times")
+    dt = np.diff(t)
+    for i,s in enumerate(ref.segments):
+        a = max(t[0],s["t_start"])
+        b = t[-1] if i==len(ref.segments)-1 else min(t[-1],s["t_end"])
+        if b<=a:
+            raise ValueError("Empty phase")
+        m = (t >= a-1e-9) & (t <= b+1e-9)
+        # Partition the trapezoid of each sign at off-grid boundaries.
+        u = np.clip((a-t[:-1])/dt,0,1)
+        v = np.clip((b-t[:-1])/dt,0,1)
+        right = dt*(v*v-u*u)/2
+        left = dt*(v-u)-right
+
+        def integrate(key,sign):
+            y = h[key]
+            x = h.get("left_"+key,y[:-1])
+            return left @ np.maximum(sign*x,0) + right @ np.maximum(sign*y[1:],0)
+
+        drive = integrate("power_kW",1)
+        negative = integrate("power_kW",-1)
+        loss = integrate("loss_kW",1) if "loss_kW" in h else None
+        def peak(values):
+            samples = np.abs(values[m])
+            if not samples.size:
+                return np.full(values.shape[1:],np.nan)
+            return np.ma.masked_invalid(samples).max(axis=0).filled(np.nan) if samples.ndim>1 else (
+                np.nanmax(samples) if np.isfinite(samples).any() else np.nan)
+
+        out.append(dict(phase=s['name'], t_start=s['t_start'], duration=b-a, E_loss_kJ=loss,
                         payload=s['payload'],
-                        p_peak_bar=np.nanmax(np.abs(h['pressure_bar'][m]), axis=0),
-                        pins_peak_kN={k: float(np.nanmax(v[m])) for k, v in h['pins_kN'].items()},
-                        E_drive_kJ=drive, E_regen_kJ=regen))
+                        p_peak_bar=peak(h['pressure_bar']),
+                        pins_peak_kN={k: float(peak(v)) for k, v in h['pins_kN'].items()},
+                        E_drive_kJ=drive, E_negative_kJ=negative))
     return out
 
 
@@ -208,3 +273,88 @@ def gravity_work_kJ(p, q_from_deg, q_to_deg, payload, n=200):
     G = np.array([fd.G(a + si*(b - a), pp['P']) @ (b - a) for si in s])
     W = np.trapezoid(G, s)
     return float(W)/1e3
+
+
+class CyclePID(CyclePD):
+    """Sampled boom PID with clamped integrator and conditional back-calculation anti-windup.
+
+    Extends CyclePD with the same nominal gravity feedforward and continuous actuator loop
+    on swing, arm, and bucket. Uses fixed dt and clamped integral state so reset() is exact.
+    """
+
+    def __init__(self, p, kp=0.8, ki=0.25, kd=0.8, dt=0.05, i_limit=0.5):
+        super().__init__(p, kp=kp, kd=kd)
+        self.ki = ki
+        self.dt = dt
+        self.i_limit = float(i_limit)
+        self.reset()
+
+    def reset(self):
+        self.e_int = 0.0
+        self._last_err = 0.0
+        self._saturated = False
+
+    def applied(self, requested, delivered):
+        # Conditional integration anti-windup: unwind the last step if relief clipped torque.
+        if abs(delivered - requested) > 1e-3 * self.k_ref and (
+            (delivered < requested and self._last_err > 0)
+            or (delivered > requested and self._last_err < 0)
+        ):
+            self.e_int = float(np.clip(self.e_int - self._last_err * self.dt, -self.i_limit, self.i_limit))
+
+    def boom(self, x, q_ref, qd_ref, p):
+        q, qd = x[:4], x[4:8]
+        err = q_ref[1] - q[1]
+        self._last_err = err
+        self.e_int = float(np.clip(self.e_int + err * self.dt, -self.i_limit, self.i_limit))
+        return self.k_ref * (self.kp * err + self.ki * self.e_int + self.kd * (qd_ref[1] - qd[1])) + fd.G(q, p['P'])[1]
+
+
+class CycleLQR(CyclePD):
+    """Lab 26: the B1 LQR (flex8dof_ctrl.LQRBoom, Q = diag(q_e, q_w), R = 1) on the boom while it tracks the
+    moving cycle reference. LQRBoom was designed as a regulator to a fixed target; for tracking, its state
+    feedback is applied to the tracking error, u = K0 (q_ref - q) + K1 (qd_ref - qd), plus the same gravity
+    feed-forward with the true segment payload as CyclePD. Swing, arm and bucket keep the actuator loop."""
+
+    def __init__(self, p, q_e=3.0, q_w=1.0, dt=0.05):
+        super().__init__(p)
+        self.dt = dt
+        self.lqr = C.LQRBoom(p, q_e=q_e, q_w=q_w, dt=dt)
+        self.K = self.lqr.K
+
+    def boom(self, x, q_ref, qd_ref, p):
+        q, qd = x[:4], x[4:8]
+        return self.k_ref*(self.K[0]*(q_ref[1] - q[1]) + self.K[1]*(qd_ref[1] - qd[1])) + fd.G(q, p['P'])[1]
+
+
+class CycleADRC(CyclePD):
+    """Lab 26: the B1 linear ADRC (flex8dof_ctrl.ADRCBoom, wc, wo = ratio*wc, b0 = K_REF/J_b) on the boom,
+    tracking the moving reference: u = (wc^2 (r - z1) + 2 wc (r_dot - z2) - z3)/b0 (the reference-velocity
+    term replaces the -2 wc z2 of the set-point law), plus the same gravity feed-forward as CyclePD, so the
+    ESO estimates only what the feed-forward misses (soil, friction, flexibility, payload error).
+    The ESO is reset at the start of the cycle and uses the B1 discrete observer."""
+
+    def __init__(self, p, wc=1.7, wo_ratio=4.0, n_sub=5, dt=0.05):
+        super().__init__(p)
+        a = C.ADRCBoom(p, wc=wc, wo_ratio=wo_ratio, n_sub=n_sub, dt=dt)
+        self.wo = a.wo
+        self.b0, self.wc, self.beta, self.n_sub, self.dt = a.b0, a.wc, a.beta, n_sub, a.dt
+        self.reset()
+
+    def reset(self):
+        self.z = None
+        self.u_prev = 0.0
+
+    def applied(self, requested, delivered):
+        self.u_prev += (delivered-requested)/self.k_ref
+
+    def boom(self, x, q_ref, qd_ref, p):
+        q = x[:4]; y = q[1]
+        if self.z is None:
+            self.z = np.array([y, x[5], 0.0])
+        else:
+            self.z = C.observe(self.z, y, self.u_prev, self.dt, self.wo, self.b0)
+        z1, z2, z3 = self.z
+        u = (self.wc**2*(q_ref[1] - z1) + 2*self.wc*(qd_ref[1] - z2) - z3)/self.b0
+        self.u_prev = u
+        return self.k_ref*u + fd.G(q, p['P'])[1]

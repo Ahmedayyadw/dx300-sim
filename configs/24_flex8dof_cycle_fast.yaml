@@ -1,0 +1,35 @@
+# Lab 24: realistic cycle time. Same machine and controllers as Lab 21; the operator overlaps boom lift
+# with the swing to the truck (one combined segment), dwells 0.2 s instead of 0.5 s, and the swing uses
+# its pressure headroom (Lab 21 swing peak 235 bar vs 275 bar swing relief): amax 0.25 -> 0.28 rad/s^2 (0.29 gave 277 bar, above relief).
+name: 24_flex8dof_cycle_fast
+seed: 0                         # deterministic simulation; kept for the run log
+plant:
+  boom_losses: true             # boom cylinder friction + boom pump-flow limit
+  relief: true
+  bucket_L: 1.802               # m, bucket pivot -> cutting edge, IDENTIFIED from ISO BOF (3D-1); Labs 15-20/B1/P1 use 1.60 (PH)
+payload_full_kg: 2286.0         # 1.27 m3 (official) x 1800 kg/m3 (ESTIMATED)
+# waypoints [deg]: swing, boom, arm, bucket; payload [kg] carried on the way TO the waypoint
+waypoints:
+  - {name: dig_start,      q_deg: [0, -5, -60, 0],      payload: 0.0}
+  - {name: dig,            q_deg: [0, -5, -105, -70],   payload: 0.0}      # arm in + curl, soil forces NOT modelled
+  - {name: lift_swing,     q_deg: [90, 50, -100, -70],  payload: 2286.0}     # boom lift overlapped with the swing
+  - {name: dump,           q_deg: [90, 50, -70, 0],     payload: 2286.0}      # bucket kept 30+ deg from its linkage dead point
+  - {name: swing_back,     q_deg: [0, -5, -60, 0],      payload: 0.0}      # swing back + lower to dig
+reference:
+  vmax: [0.40, 0.30, 0.25, 0.50]   # rad/s: swing (<1.04 = 9.9 rpm), boom/arm/bucket ~ one pump at mid moment arm
+  amax: [0.28, 0.50, 0.60, 1.00]   # rad/s^2: swing ~ relief torque / full swing inertia
+  dwell: 0.2                       # s, hold at each waypoint (Lab 21: 0.5)
+controller:                        # boom: economical PD (boom paper); swing/arm/bucket: model actuator loop
+  kp: 0.8
+  kd: 0.8
+sim:
+  dt: 0.05                         # control period [s]
+  fine: 0.01                       # output sample [s]
+  pin_every: 2                     # pin forces every 2nd sample
+out_prefix: rl/24_flex8dof_cycle_fast
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}

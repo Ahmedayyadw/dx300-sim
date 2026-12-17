@@ -1,0 +1,27 @@
+# L27 integration candidate. Keep training off for software verification.
+name: 27_j1_cycle
+seed: 0
+reference_file: configs/24_flex8dof_cycle_fast.yaml
+settings_file: configs/j1_checks.yaml
+soil: clay
+# Software verification candidate only. Historical pilot archives require d2fd802.
+environment_version: j1-smoke-v3
+initial_boom_span_rad: 0.0  # optional symmetric reset jitter, distribution pending review
+authority: 1.0  # candidate full signed headroom, applied after common digging
+rtol: 1e-6
+atol: 1e-8
+# Lab 16 residual reward adapted to a moving target
+w_velocity: 0.01
+w_energy: 0.03
+train:
+  steps: 0
+  device: cpu
+  buffer_size: 100000
+  policy: MlpPolicy
+
+hydra:
+  run:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}
+  sweep:
+    dir: runs/hydra/${now:%Y%m%d-%H%M%S}_${name}_multirun
+    subdir: ${hydra.job.num}

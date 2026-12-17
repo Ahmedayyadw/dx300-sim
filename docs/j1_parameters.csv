@@ -1,0 +1,57 @@
+Generation,Parameter,Value,Units,Source,Page,Confidence,Validation status
+DX300LCA 5001+,Engine,DE08TIS / 8071,model / cm³,LCA,12,High,SM SP002026 p17 confirms engine family
+DX300LCA,Engine and torque,147 at 1900 / 86 at 1300,kW and kgf m at rpm,LCA,12,High,Published rating only
+DX300LCA 5001+,Engine power,200 at 1900,PS at rpm,SM SP002026,17,High,147.09975 kW metric conversion
+DX300LCA,Operating mass,29300,kg,LCA,12,High,600 mm shoes
+DX300LCA,Front,6245 / 3100 / 1.27,mm / mm / m³,LCA,15,High,One-piece boom and PCSA attachment
+DX300LCA 5001+,A B C F G L,10745 / 10550 / 7380 / 10310 / 8855 / 625,mm,SM SP002026,13,High,L23 retained reference
+DX300LCA,A B C F G L,10745 / 10550 / 7360 / 10330 / 8845 / 595,mm,LCA,15,High,Conflicts with manual in C F G L
+DX300LCA and LC,Boom pair each,140 / 95 / 1440,mm bore rod stroke,LCA and LC,13 and 7,High,Model combines areas
+DX300LCA and LC,Arm,150 / 105 / 1755,mm bore rod stroke,LCA and LC,13 and 7,High,Pin spacing unknown
+DX300LCA and LC,Bucket,140 / 90 / 1150,mm bore rod stroke,LCA and LC,13 and 7,High,Pin spacing unknown
+DX300LCA,Main and pressure up,330 / 350 (+10 each),kgf/cm²,LCA,12,High,323.61945 / 343.23275 bar nominal
+DX300LCA,Pilot relief,40,kgf/cm²,LCA,12,High,39.22660 bar
+DX300LCA 5001+,Swing cracking,275,kgf/cm²,SM SP000031,12,High,269.682875 bar
+DX300LCA 5001+,Swing surge discussion,285,kgf/cm²,SM SP001751,12,High,279.489525 bar. Separate stage unproven
+DX300LCA 5001+,Locked swing test,270 to 280,bar,SM SP001751,26,High,Service interval only
+DX300LCA 5001+,Swing motor,194.5,cm³/rev,SM SP000031,12,High,Do not transfer to later models
+DX300LCA 5001+,Main pump code,K5V140DT-1C9R-9N01,model,SM SP000068,6,Medium,Identification diagram. Verify plate
+K5V140,Geometric displacement,140,cm³/rev per section,K25,12,High,Catalogue maximum
+K5V series,Rated and peak,34.3 / 39.2,MPa,K,6,High,Product ratings only
+DX300LCA,Maximum delivery,2 × 247,L/min,LCA,12,High,Actual P-Q curve unavailable
+DX300LCA,Pilot displacement,15,cm³/rev,LCA,12,High,Separate auxiliary
+DX300LCA 5001+,Power / standard output,100 / approx 85,percent,SM SP002030,57–58,High,Speed feedback via EPPR
+DX300LCA 5001+,EPPR power check,2000 / 250 / 3.67,rpm / mA / bar,SM SP001751,17,High,High idle service check
+DX300LCA 5001+,EPPR standard check,1950 / 400 / 15,rpm / mA / bar,SM SP001751,17,High,High idle service check
+DX300LCA 5001+,Flow test pressures,100 / 135 / 180 / 240 / 320,kgf/cm²,SM SP001751,24,High,Blank recording table
+DX300LC,Engine,DL08 / 7640 / 147 at 1900,model / cm³ / net kW at rpm,LC,7,High,Distinct from DE08TIS
+DX300LC,Torque,911 at 1300,N m at rpm,LC,7,High,Use stated Nm. 93 kgf m rounds differently
+DX300LC,Flow and relief,2 × 247 / 330 / 350 / 275,L/min and kgf/cm²,LC,7,High,Normal / power / swing
+DX300LC,A B C F G L,10745 / 10550 / 7360 / 10330 / 8875 / 595,mm,LC,8,High,3100 mm arm
+DX300LC,Bucket 1.27,1101,kg,LC,7,High,Distinct from J1
+DX300LC-5,Operating mass and engine,30900 / DL08P,kg / model,D5,16,High,600 mm shoes
+DX300LC-7,Operating mass and engine,30300 / DL08V,kg / model,D7,16,High,600 mm shoes
+DX300LC-5 / -7,Gross power and torque,202 at 1800 / 1275 at 1300,kW and N m at rpm,D5 and D7,16,High,Both give max torque
+DX300LC-5,Net power,198.8 at 1800,kW at rpm,D5,16,High,SAE J1349
+DX300LC-5 / -7,Delivery,2 × 248 at 1800,L/min at rpm,D5 and D7,16,High,Pump code unconfirmed
+DX300LC-5 / -7,Implement swing pilot,350 / 295 / 40,kgf/cm²,D5 and D7,16,High,D7 also lists 370 for implement
+DX300LC-5 / -7,Boom arm bucket,140×95×1450 / 150×105×1670 / 135×90×1150,mm bore rod stroke,D5 and D7,16,High,Incompatible with J1
+DX300LC-5 / -7,A B C F G,10725 / 10530 / 7305 / 10325 / 8880,mm,D5 and D7,19,High,6245 / 3100 / 1.27
+DX300LC-5,Boom arm mass,2335 / 1070,kg,D5,16,High,Do not substitute
+DX300LC-5 / -7,GP 1.27 bucket,1120 / 1104,kg,D5 and D7,17,High,Attachment specific
+J1 mixed,Bucket mass,1120,kg,Plant,params,Low,Matches D5 numerically. LCA unverified
+J1 mixed,Foot radius and height,0.120 / 1.850,m,Plant,params,Low,Borrowed LC-5 estimate
+J1 mixed,Arm and bucket limits,−160 to −30 / −145 to 47,deg,Plant,params,Low,Inconsistent with linkage and strokes
+J1 mixed,Closed lengths,2.010 / 2.984135 / 1.664794,m,Plant,params,Low,Boom assumption and estimated mid-strokes
+B1 / J1,Tooth radius,1.600 / 1.802,m,Plant and CFG,params,Low,Placeholder / fitted to force
+J1 mixed,Swing command,275 / 269.7,bar,CFG,swing_bar,High,Historical default and sensitivity only
+J1 mixed,Bulk modulus and hose volume,1.5 / 3,GPa / L,Plant,params,Low,Surrogates. Oil air content unknown
+J1 screening,Overall efficiency,0.80 / 0.85 / 0.90 / 1.00,fraction,09b,ETA_SWEEP,Low,Sensitivity and ideal ceiling
+DX300LCA,Operating mass on cover,29600,kg,LCA,1,Medium,Conflicts with p12. Confirm actual machine
+DX300LCA 5001+,Shipping mass,29200,kg,SM SP002026,14,High,10% fuel. Different from operating condition
+DX300LCA 5001+,Boom and 3100 arm,2330 / 1050,kg,SM SP002026,14,High,Confirms modeled masses
+DX300LCA 5001+,Cylinder assemblies,260 each / 340 / 220,kg boom arm bucket,SM SP002026,14,High,Rod split and centres unavailable
+DX300LCA 5001+,Counterweight turntable lower,5300 / 7700 / 10660,kg,SM SP002026,14,High,Verify inclusions before summing
+DX300LCA 5001+,Bucket and arm digging force,177 / 131,kN,SM SP002026,14,Medium,Test standard and mode unclear
+DX300LCA,Bucket ISO pair,19200 / 20400,kgf interpreted,LCA,13,Medium,188.29 / 200.06 kN. Confirm mode
+DX300LC / -5 / -7,Pilot delivery,28.5 / 27 / 27,L/min,LC D5 D7,7 and 16,High,Distinct from main delivery

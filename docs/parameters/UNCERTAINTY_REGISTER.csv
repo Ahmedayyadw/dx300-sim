@@ -1,0 +1,9 @@
+group,uncertainty_type,bounds_or_cases,propagation,release_test
+front,structural,model and sheet are separate discrete cases,stroke feasibility then envelope,measured closed and open distances
+mass,configuration,2250 or 2330 boom and 1090 or 1120 bucket are conflicting cases,gravity and lift work under consistent assemblies,measured masses
+swing,configuration,129.293 vs 133.377 hypotheses,pressure demand and reflected inertia,encoder ratio
+supply,structural,131 and 140 cm³ per rev distinct interpretations,flow and shaft feasibility,synchronized bench data
+engine,configuration,146 or 147 kW net and 151 kW gross distinct standards,shaft headroom conditional on accessory deduction,matching serial and load curve
+fuel,epistemic,unknown outside rated point,withhold integrated fuel claims,measured BSFC map
+solver,numerical,output spacing 2.5 and 1.25 ms plus changed tolerances,compare flow peak and gross work,independent stiff solver and finer outputs
+soil,epistemic,unknown friction cohesion and penetration ranges,paired scenario sweeps before statistical sampling,soil tests

@@ -68,4 +68,4 @@ def test_lowering_returns_energy_as_negative_power():
            dict(name='down', q_deg=[0, 0, -80, -60], payload=0.0)]
     ref = Y.Reference(wps, VMAX, AMAX, dwell=1.0)
     s = Y.phase_summary(Y.run_cycle(p, ref, Y.CyclePD(p)), ref)
-    assert s[0]['E_regen_kJ'][1] > 50.0                                          # gravity drives the boom down
+    assert s[0]['E_negative_kJ'][1] > 50.0                                          # gravity drives the boom down

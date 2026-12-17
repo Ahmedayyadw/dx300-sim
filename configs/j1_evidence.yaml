@@ -1,0 +1,10 @@
+# DX300LCA brochure PDF pp.12,15. Order A B C F G L, lengths in m
+brochure_m: [10.745,10.550,7.360,10.330,8.845,0.595]
+flow_L_min: 247
+# SP002030 p.57 approximate mode output fractions applied to a power proxy
+mode: [0.85,1.0]
+# Lab 09b and ideal bound
+efficiency: [0.80,0.85,0.90,1.0]
+# Karanfil et al. Figshare v2, Figures 14–15. Compare 10 ms archive grid
+file_md5: c3036f797a3da1f262e5e68349d61991
+stride: 10

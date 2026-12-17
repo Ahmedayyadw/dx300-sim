@@ -30,7 +30,7 @@ _spec = importlib.util.spec_from_file_location("lab16", os.path.join(HERE, "16_f
 lab16 = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(lab16)
 
 
-def eval_model(run_dir, n, seed):
+def eval_model(run_dir, n, seed, output=None):
     from stable_baselines3 import SAC
     cfg = json.load(open(os.path.join(ROOT, run_dir, "config.json")))
     e = cfg["env"]
@@ -50,10 +50,16 @@ def eval_model(run_dir, n, seed):
         energy.append(env.energy_J/1e3)
         W, V = PU.pump_terms(ts, np.array(Xs), ps)
         pump.append(e_pump_J({"W_pos_J": W, "vol_m3": V}) / 1e3)
+    if output is not None:
+        with open(output, "x", newline="") as moves:
+            writer = csv.writer(moves)
+            writer.writerow(["move","scenario_seed","w_energy","err_boomtip_cm","E_mech_kJ","E_pump_kJ"])
+            for i,values in enumerate(zip(errs,energy,pump)):
+                writer.writerow([i,seed,e["w_energy"],*values])
     er = np.array(errs)
     return dict(run=os.path.basename(run_dir.rstrip("/")), residual=e["residual"], seed=cfg["seed"],
                 total_steps=json.load(open(os.path.join(ROOT, run_dir, "metrics.json"))).get("total_steps"),
-                n=n, err_mean_cm=float(er.mean()), err_p95_cm=float(np.percentile(er, 95)),
+                n=n, w_energy=e["w_energy"], err_mean_cm=float(er.mean()), err_p95_cm=float(np.percentile(er, 95)),
                 miss20_pct=100*float(np.mean(er > 20)), E_mean_kJ=float(np.mean(energy)),
                 E_pump_mean_kJ=float(np.mean(pump)))
 
@@ -63,8 +69,10 @@ def main(cfg: DictConfig):
     set_global_seed(cfg.seed)
     run = start_run(cfg.name, OmegaConf.to_container(cfg, resolve=True), seed=cfg.seed)
     out = os.path.join(ROOT, cfg.out_csv); summary = {}
-    for d in cfg.models:
-        r = eval_model(d, cfg.eval.n_scenarios, cfg.eval.scenario_seed)
+    if os.path.exists(out):
+        raise FileExistsError("Use a fresh out_csv for the v2 evaluation schema")
+    for index,d in enumerate(cfg.models):
+        r = eval_model(d, cfg.eval.n_scenarios, cfg.eval.scenario_seed, run.dir / f"moves_{index}.csv")
         new = not os.path.exists(out)
         with open(out, "a", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(r))

@@ -1,0 +1,8 @@
+group,signals,confounding,current_evidence,required_design,holdout
+front,range A C G L,three closed lengths plus tooth radius and two foot coordinates,data rank 4 of 6,independent frame and stroke survey,B F and separate arm variant
+payload,boom torque and velocity,friction and gravity,vertical gravity leverage vanishes,known masses bidirectional steady runs and coast,unseen load and trajectory
+compliance,chamber pressure and motion,air bulk modulus line volume leakage,no measured response,stationary pressure decay and multi-position transients,temperature and cylinder position
+pump,shaft speed torque pressure flow,displacement efficiency pilot draw,no installed map,simultaneous per-section and drain measurements,combined actuator commands
+swing,angular rate and pressure,gear ratio friction inertia,kinematic hypothesis only,motor and slew speed plus coast and known ballast,braking and reverse
+diesel,rpm fuel and torque,governor auxiliary loads and pump efficiency,one rated fuel point,shaft dynamometer grid at controlled temperatures,transient cycle
+soil,tip load and pose,adhesion penetration width and payload,no measured soil labels,independent soil tests and known tooth geometry,unseen bench
