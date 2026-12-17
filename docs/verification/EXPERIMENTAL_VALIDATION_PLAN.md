@@ -1,0 +1,25 @@
+# Validation and read-only measurement plan
+
+Target DX300LCA 5001+, subject to serial and front confirmation. No hardware, site, permission, test campaign or sensor specification is assumed. [External requirements](../j1_missing.csv) and the [39-task impact table](LABORATORY_VALIDITY_MATRIX.csv) separate current evidence from planned work. The table carries historical result and figure references from the 17 December laboratory audit. They are inventory pointers, including local-only files.
+
+| Stage | Evidence to obtain | Claim boundary |
+|---|---|---|
+| Analytical | Check virtual work, signed lever arms, potential derivative and mass transfer terms independently. Cover both direction signs, zero velocity and singularities. | Identity for stated equations |
+| Numerical | Replay undamped releases, both sides of holds, relief transitions and shared pump overload. Compare Radau and BDF on common samples, varying tolerance and output spacing independently. | Discretization error within a specified regime |
+| Cross-platform | Freeze inputs, reference offsets, branch, payload and units. Compare Python, MATLAB and multibody cylinder lengths, velocities, forces and work over lift, crowd, curl, swing, dump and return. Include extreme reachable poses. | Implementation agreement only |
+| External subsystem | Linjama et al., [Zenodo 10639199](https://doi.org/10.5281/zenodo.10639199), CC BY 4.0. Check measured pressure times estimated flow against provider-derived power with tools/j1_external.py. Retain metadata, input hash and error flags. | Internal consistency on a different machine. Shared derived inputs cannot independently validate efficiency. |
+| Bench | Request calibrated chamber, drain, flow and temperature records with known geometry and imposed loads. Identify compliance from holds and transients, friction from reversals and leakage from drift plus case drain. | Component response within measured domain |
+| Instrumented DX300 | Match serial, attachment, payload, material, ground datum, engine mode and oil temperature. Reserve complete operator-day blocks before any fitting. | Measured configuration only |
+| Independent replication | Independent reviewer freezes configuration, reproduces withheld runs, reports missing signals and includes failed cycles. Test transfer on another machine separately. | Full-machine credibility only after predefined tests pass |
+
+## Acquisition options
+
+Minimum candidate data include synchronized pose or rod travel, swing angle, both boom chamber pressures, pump pressures, speed, mode, oil temperature, phase timestamps and independently weighed payload. Estimate extension speed by differentiated displacement with a documented filter. For gauge pressures on a common reference, net cylinder force before friction is cap pressure times cap area minus rod pressure times annular area. Displacement times area gives swept volume. Compressibility, leakage, regeneration and parallel paths prevent inferring pump flow from it alone.
+
+Research-grade additions include calibrated flow and pressure at each pump and actuator, case drains, swing ports, pilot command, shaft torque and speed, fuel mass rate, IMUs, independent tip position and load measurements, soil density, moisture, grading and shear characterization. Keep machine signals, directly measured channels, model estimates and reconstructed integrals in separate columns. Include calibration certificates, locations, reference pressure, zero offsets, saturation flags and uncertainty per channel. No sensor installation or physical control is authorized by this plan.
+
+Preserve immutable raw data, license, source digest, clock and collector manifest. Specify sampling from measured bandwidth and anti-alias response. Measure clock offset and drift using an independent synchronization event, report unshifted errors and retain gaps. For a port use signed power Δp Q in W with Pa and m³/s. Integrate on common timestamps, propagate pressure, flow and alignment uncertainty including covariance. Record cycle residuals, tracking RMSE, peak magnitude and timing, delivered mass and productivity. Freeze primary outcomes and margins before holdout access. Fit on training blocks, tune on separate validation blocks, then score untouched test blocks once. Avoid adjacent-window leakage and bootstrap whole independent blocks.
+
+## Deployment scope
+
+Keep the offline stiff solver as the reference. Compare fixed-step reduced models and FMU partitions in software before processor and hardware tests. Record exact target, scheduler, build, fixed step, worst observed step, deadline misses, jitter, simulated/wall time, bus latency and numerical error. No hard timing guarantee follows from measured maxima. Future acquisition is passive with receive-only CAN/J1939, time synchronization, data plausibility flags, watchdogs, local buffering, authenticated transfer, access control and signed update review. Reject stale inputs and flag gaps. Standards applicability, site authorization and independent safety assessment remain external prerequisites. No HIL, compliance or deployment evidence is claimed.
