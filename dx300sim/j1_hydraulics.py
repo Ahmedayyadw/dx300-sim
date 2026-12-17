@@ -117,6 +117,15 @@ PROVISIONAL_CONFLUENCE = np.array(
     dtype=float,
 )
 
+# ESTIMATED / [CHECK] segment-aware swing-priority routing (dig uses 2-pump bucket confluence;
+# lift_swing/swing_back isolates swing on P1 and routes boom/arm/bucket primarily to P2).
+SWING_PRIORITY_ROUTING = {
+    "dig": np.array([[1.0, 0.0], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], dtype=float),
+    "lift_swing": np.array([[1.0, 0.0], [0.0, 1.0], [0.5, 0.5], [0.0, 1.0]], dtype=float),
+    "dump": np.array([[1.0, 0.0], [0.5, 0.5], [0.5, 0.5], [0.5, 0.5]], dtype=float),
+    "swing_back": np.array([[1.0, 0.0], [0.0, 1.0], [0.5, 0.5], [0.0, 1.0]], dtype=float),
+}
+
 
 def pump_demand(q, speed, torque, p, engine_rpm, bank_weights=PROVISIONAL_CONFLUENCE, n_pumps=2):
     """Per-branch and provisional dual-bank flow/displacement/power diagnostic.

@@ -86,6 +86,7 @@ def simulate_cycle(
     fine_s=0.0025,
     engine_rpm=1900.0,
     bank_weights=PROVISIONAL_CONFLUENCE,
+    fill_mode="vertical_gate",
     record_trace=False,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace)."""
@@ -96,7 +97,7 @@ def simulate_cycle(
     base = dict(env.base, cartesian_tip_force=bool(cartesian))
     if supply is not None:
         base["supply"] = dict(supply)
-    soil = B.SoilContact(cfg.soil)
+    soil = B.SoilContact(cfg.soil, fill_mode=fill_mode)
     payload = ref.segments[0]["payload"]
     q0, _ = ref(0.0)
     p = C.with_payload(base, payload)
@@ -104,7 +105,7 @@ def simulate_cycle(
     x = np.r_[q0, np.zeros(4), u0, np.zeros(4)]
 
     initial_e = storage(x, p)
-    mass_j = soil_j = gross_j = neg_j = loss_j = net_j = 0.0
+    mass_j = soil_j = gross_j = neg_j = loss_j = net_j = gross_ex_j = neg_ex_j = 0.0
     boom_errs = []
     peak_ratio = peak_mismatch = 0.0
     clipped_samples = 0
@@ -184,7 +185,9 @@ def simulate_cycle(
 
             X = np.vstack([x, sol.y.T])
             rates = []
+            pw_axes = []
             sp = seg_peaks[name]
+            bw_seg = bank_weights[name] if isinstance(bank_weights, dict) else bank_weights
             for s_t, y in zip(grid, X, strict=True):
                 tau_app = F.actuator_torque(s_t, y, p)
                 tau_req = F.actuator_torque(
@@ -194,7 +197,7 @@ def simulate_cycle(
                     clipped_samples += 1
                 w = y[12:16]
                 v = y[4:8]
-                pdem = pump_demand(y[:4], w, tau_app, p, engine_rpm, bank_weights)
+                pdem = pump_demand(y[:4], w, tau_app, p, engine_rpm, bw_seg)
                 lo, hi = F.relief_limits(y[:4], p)
                 link = F.spring_torque(*y.reshape(4, 4), p)
                 rt = float(np.max(link / np.where(link >= 0, hi, lo)))
@@ -216,6 +219,7 @@ def simulate_cycle(
                 b2_all.append(float(pdem["bank_lpm"][1]))
 
                 pw, lo_w = F.drive_power(s_t, y, p)
+                pw_axes.append(pw)
                 damp = float(w @ p["B"] @ w + (w - v) @ p["D"] @ (w - v))
                 rates.append(
                     (
@@ -226,6 +230,10 @@ def simulate_cycle(
                     )
                 )
             dg, dn, dl, dnet = trapezoid(rates, grid, axis=0)
+            pw_arr = np.asarray(pw_axes, float)
+            for ax in range(4):
+                gross_ex_j += float(excess(grid, pw_arr[:, ax], 0.0))
+                neg_ex_j += float(excess(grid, -pw_arr[:, ax], 0.0))
             gross_j += float(dg)
             neg_j += float(dn)
             loss_j += float(dl)
@@ -273,6 +281,11 @@ def simulate_cycle(
         payload_kg=m_s,
         gross_kJ=gross_j / 1000.0,
         negative_kJ=neg_j / 1000.0,
+        gross_exact_kJ=gross_ex_j / 1000.0,
+        negative_exact_kJ=neg_ex_j / 1000.0,
+        recovered_kJ=0.0,
+        net_exact_kJ=(gross_ex_j - neg_ex_j) / 1000.0,
+        quad_bias_J=gross_j - gross_ex_j,
         loss_kJ=loss_j / 1000.0,
         specific_kJ_per_kg=(gross_j / 1000.0 / m_s) if m_s > 0 else float("nan"),
         residual_J=net_j + soil_j + mass_j - (storage(x, p) - initial_e),
