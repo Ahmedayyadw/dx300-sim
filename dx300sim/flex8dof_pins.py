@@ -132,7 +132,7 @@ def pin_forces(t, x, p):
     """In-plane (r, z) force vectors [N] at every pin, ON the part named first:
     'A' chassis->boom, 'B3' boom->arm, 'C4' arm->bucket (main pins); 'boom_cyl', 'arm_cyl', 'bkt_cyl'
     (+ = pushing; vector = force of the cylinder on its rod-end part); 'rocker_C3', 'link_D1' (linkage
-    on arm / bucket). Plus the tangential main-pin loads and forces()' resultants for checking."""
+    on arm / bucket). Use pitch_couples(x, p) for separate gradient and external moments."""
     q = x[:4]
     s, Fc, pr, dps, R = F.forces(t, x, p)
     _, _, _, _, acc = _accels(t, x, p)
@@ -172,3 +172,25 @@ def _accels(t, x, p):
             rdd += -l*(c*phd[j]**2 + sn*phdd[j]); zdd += l*(-sn*phd[j]**2 + c*phdd[j])
         acc.append(np.array([rdd - r*w1**2, r*a1 + 2*rd*w1, zdd]))
     return None, None, None, None, acc
+
+
+def pitch_couples(x, p):
+    """Separate link couples [N m] for pin free-body diagrams in (r,z).
+
+    q_i = phi_i - phi_parent implies virtual work tau_i (dphi_i - dphi_parent).
+    The elastic correction acts as a joint couple independently of the oil force.
+    The second vector quantifies any applied generalized load left after removing
+    the tip force at this pose. With frozen soil torque it is a discretization
+    discrepancy. Never apply either vector again to the equations of motion.
+    """
+    q = x[:4]
+    correction = np.zeros(3)
+    if p.get("elastic_gradient"):
+        correction = -F.stiffness_gradient(q, x[8:12], p)[1:]
+    other = np.asarray(p.get("tau_ext", np.zeros(4)))[1:]
+    mismatch = other - tip_jacobian(q, p).T @ soil_tip_force(x, p)
+
+    def pair(torque):
+        return torque - np.r_[torque[1:], 0.0]
+
+    return pair(correction), pair(mismatch)
