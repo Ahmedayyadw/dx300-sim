@@ -28,12 +28,20 @@ def soil_work(a, b, p, cartesian):
     return p["F_tip_ext"] @ (B.kin(b, p)[0] - B.kin(a, p)[0])
 
 
-def run(parts, cartesian):
+def dig_steps(env, parts):
+    """Keep the original control-grid phase switch across all contact grids."""
+    for i in range(env.n):
+        if env.ref.segment_at(i * env.dt + 1e-9)["name"] != "dig":
+            return i * parts
+    return env.n * parts
+
+
+def run(parts, cartesian, refinement=1):
     cfg = config()
     env = CycleEnv(cfg)
     env.reset(seed=cfg.seed)
     h = env.dt / parts
-    samples = C.samples(h, env.dt / env.samples)
+    samples = C.samples(h, env.dt / env.samples / refinement)
     x = env.x.copy()
     p = C.with_payload(env.base, env.payload)
     initial = storage(x, p)
@@ -44,7 +52,8 @@ def run(parts, cartesian):
     def command(t, y, plant):
         return env.pd.actuator_loop(t, y, env.base, env.ref)
 
-    while env.ref.segment_at(k * h + 1e-9)["name"] == "dig":
+    steps = dig_steps(env, parts)
+    while k < steps:
         t0 = k * h
         tau = env.soil.step(x, env.ref(t0)[1], p, h)
         before = storage(x, p)
@@ -104,7 +113,10 @@ def run(parts, cartesian):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--parts", type=int, choices=(1, 2, 4), required=True)
+    parser.add_argument("--parts", type=int, choices=(1, 2, 4, 8), required=True)
+    parser.add_argument("--refinement", type=int, choices=(1, 2, 4), default=1)
     args = parser.parse_args()
+    if args.parts == 8 and args.refinement == 1:
+        parser.error("Use --refinement 2 or 4 for the 6.25 ms contact grid")
     for mode in (False, True):
-        print(json.dumps(run(args.parts, mode), allow_nan=False), flush=True)
+        print(json.dumps(run(args.parts, mode, args.refinement), allow_nan=False), flush=True)

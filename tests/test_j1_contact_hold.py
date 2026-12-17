@@ -20,3 +20,13 @@ def test_moving_tip_work():
     assert soil_work(a, b, p, True) == pytest.approx(integral, abs=0.001)
     assert soil_work(a, b, p, False) == pytest.approx(p["tau_ext"] @ (b - a))
     assert abs(soil_work(a, b, p, False) - integral) > 1
+
+
+def test_fixed_controller_horizon():
+    from dx300sim.j1_cycle_env import CycleEnv
+    from tools.j1_contact_hold import dig_steps
+    from tools.j1_protocol import config
+
+    env = CycleEnv(config())
+    for parts in [1, 2, 4, 8]:
+        assert dig_steps(env, parts) == 76 * parts
