@@ -56,6 +56,14 @@ def regulated_drive(torque, speed, shaft_kw, efficiency):
     return _limit_power(torque, np.maximum(watts, 0), capacity)
 
 
+class SupplyInfeasible(ValueError):
+    """Shortfall rejection. str() is the legacy message; `diag` holds the limit detail."""
+
+    def __init__(self, message, diag):
+        super().__init__(message)
+        self.diag = diag
+
+
 def supply_state(q, speed, torque, p):
     """Ideal pooled inlet allocation. Unserved displacement is infeasible without storage.
 
@@ -88,7 +96,26 @@ def supply_state(q, speed, torque, p):
         cfg["efficiency"],
     )
     if cfg.get("reject_shortfall", True) and np.any(flow - delivered > 1e-8):
-        raise ValueError("Infeasible inlet flow or shaft power")
+        flow_cap = min(cfg.get("max_lpm", np.inf), p["Q"] * 60000)
+        shaft_cap = cfg["shaft_kw"] - auxiliary
+        requested_kw = float((bar * flow).sum() / 600 / cfg["efficiency"])
+        flow_ratio = float(flow.sum() / flow_cap)
+        shaft_ratio = requested_kw / shaft_cap
+        raise SupplyInfeasible(
+            "Infeasible inlet flow or shaft power",
+            dict(
+                binding="flow" if flow_ratio >= shaft_ratio else "shaft_power",
+                flow_ratio=flow_ratio,
+                shaft_ratio=shaft_ratio,
+                requested_lpm=float(flow.sum()),
+                flow_cap_lpm=float(flow_cap),
+                requested_kw=requested_kw,
+                shaft_cap_kw=float(shaft_cap),
+                actuator_demand_lpm=flow.tolist(),
+                actuator_served_lpm=np.asarray(delivered).tolist(),
+                actuator_bar=bar.tolist(),
+            ),
+        )
     # Flow allocation is a feasibility screen. The soft torque surrogate
     # distributes its total power budget independently of branch flow.
     limited = (

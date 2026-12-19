@@ -164,8 +164,12 @@ def simulate_cycle(
     record_trace=False,
     target_payload_kg=None,
     stop_ramp_s=None,
+    diagnose_strict=False,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
+
+    diagnose_strict: False leaves the summary unchanged. True adds `strict_diag` (binding limit,
+    requested vs cap, per-actuator demand/served/pressure proxy, tip and soil contact state) on failure.
 
     target_payload_kg: None keeps the fixed-trajectory dig. A number ends the dig at the first control
     step where collected soil mass reaches it, then continues with the next segment from the reached state.
@@ -215,6 +219,7 @@ def simulate_cycle(
         for s in ref.segments
     }
     strict_error = None
+    strict_diag = None
     limit_lpm = base["Q"] * 60000.0
 
     k = 0
@@ -266,6 +271,26 @@ def simulate_cycle(
                 C.check_solution(sol, grid[1:])
             except ValueError as exc:
                 strict_error = f"k={k}, sub={sub}, t0={t0:.4f}s ({name}): {exc}"
+                if diagnose_strict:
+                    tip = B.kin(x[:4], p)[0]
+                    strict_diag = dict(
+                        getattr(exc, "diag", {}),
+                        exception=str(exc),
+                        segment=name,
+                        k=k,
+                        sub=sub,
+                        t0=t0,
+                        t1=t1,
+                        payload_kg=float(payload),
+                        tip_radius_m=float(tip[0]),
+                        tip_height_m=float(tip[1]),
+                        soil_surface_z_m=None if soil.z_surf is None else float(soil.z_surf),
+                        tip_above_surface_m=None
+                        if soil.z_surf is None
+                        else float(tip[1] - soil.z_surf),
+                        soil_V_m3=float(soil.V),
+                        tau_ext_Nm=[float(v) for v in np.atleast_1d(p.get("tau_ext", 0.0))],
+                    )
                 break
 
             X = np.vstack([x, sol.y.T])
@@ -360,7 +385,9 @@ def simulate_cycle(
     m_s = float(soil.m_s)
     errs = np.asarray(boom_errs, float) if boom_errs else np.array([np.nan])
     dig_s = float(ref.segments[0]["t_end"] - ref.segments[0]["t_start"])
+    extra = {"strict_diag": strict_diag} if diagnose_strict else {}
     summary = dict(
+        **extra,
         feasible=strict_error is None and (first_over is None),
         strict_feasible=(strict_error is None) if supply is not None else None,
         strict_error=strict_error,
@@ -421,6 +448,11 @@ def main():
     parser.add_argument("--cartesian", action="store_true")
     parser.add_argument("--parts", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument(
+        "--diagnose-strict",
+        action="store_true",
+        help="On strict failure, add strict_diag (limit, requested vs cap, per-actuator, contact state)",
+    )
     parser.add_argument("--eff", type=float, default=1.0)
     parser.add_argument("--aux-kw", type=float, default=0.0)
     parser.add_argument("--method", choices=("Radau", "BDF"), default="Radau")
@@ -462,6 +494,7 @@ def main():
             method=args.method,
             target_payload_kg=target,
             stop_ramp_s=ramp,
+            diagnose_strict=args.diagnose_strict,
         )
         res["mode"] = args.mode
         res["factor"] = f
