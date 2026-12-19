@@ -10,6 +10,7 @@ Diagnostic only; does not modify historical configs or committed CSVs.
 import argparse
 import copy
 import json
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -770,7 +771,7 @@ def main():
                 exit_clearance_m=args.exit_clearance_m,
             )
         except Exception as exc:  # noqa: BLE001 - recorded per factor, run continues
-            res = dict(error=f"{type(exc).__name__}: {exc}")
+            res = dict(error=f"{type(exc).__name__}: {exc}", error_tb=traceback.format_exc())
         res["mode"] = args.mode
         res["factor"] = f
         rows.append(res)
@@ -778,6 +779,8 @@ def main():
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    if any("error" in r for r in rows):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

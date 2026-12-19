@@ -202,6 +202,13 @@ def main(argv=None):
     for p in args.inputs:
         soil = soil_from_stem(p.stem)
         for rec in load_records(p):
+            if "error" in rec:
+                error = " ".join(str(rec["error"]).split())
+                print(
+                    f"warning: skipped mode={rec.get('mode')} factor={rec.get('factor')} error={error}",
+                    file=sys.stderr,
+                )
+                continue
             rows.append(summarize(rec, soil=soil, source=p.name))
 
     args.out.mkdir(parents=True, exist_ok=True)

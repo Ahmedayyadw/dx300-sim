@@ -140,3 +140,13 @@ def test_list_fields_prints_numeric_paths(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "gross_kJ\tenergy" in out
     assert "share.total_time_lost_s\ttime" in out
+
+
+def test_error_rows_are_skipped_with_one_warning_each(tmp_path, capsys):
+    bad = {"mode": "dig", "factor": 1.35, "error": "RuntimeError: step size\ntoo small", "error_tb": "Traceback"}
+    p = _write_jsonl(tmp_path / "clay10.jsonl", [_record(), bad])
+    assert R.main([str(p), "--out", str(tmp_path / "out")]) == 0
+    warnings = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("warning:")]
+    assert warnings == ["warning: skipped mode=dig factor=1.35 error=RuntimeError: step size too small"]
+    body = (tmp_path / "out" / "energy_report.csv").read_text().splitlines()
+    assert len(body) == 2  # header + the one good row
