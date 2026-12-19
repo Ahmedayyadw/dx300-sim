@@ -42,7 +42,10 @@ def strict_supply(eff, aux_kw):
 
 
 class RetimedReference:
-    """Stretch selected segments of a Reference while keeping waypoint poses exact."""
+    """Stretch selected segments of a Reference while keeping waypoint poses exact.
+
+    Each segment carries its own start pose q0, end pose and limits, so segments can be
+    replaced or inserted after a fill stop without index bookkeeping."""
 
     def __init__(self, base_ref, factor=1.0, segments=None):
         if not np.isfinite(factor) or factor <= 0:
@@ -50,7 +53,6 @@ class RetimedReference:
         targets = None if segments is None else set(segments)
         self.wp = [w.copy() for w in base_ref.wp]
         self.segments = []
-        self._limits = []
         t = 0.0
         for s in base_ref.segments:
             f = float(factor) if (targets is None or s["name"] in targets) else 1.0
@@ -66,9 +68,12 @@ class RetimedReference:
                     d=s["d"].copy(),
                     T=tm,
                     payload=s["payload"],
+                    q0=self.wp[s["index"]].copy(),
+                    end_q=self.wp[s["index"] + 1].copy(),
+                    vmax=base_ref.vmax / f,
+                    amax=base_ref.amax / (f * f),
                 )
             )
-            self._limits.append((base_ref.vmax / f, base_ref.amax / (f * f)))
             t += tm + dwell
         self.T = t
 
@@ -80,41 +85,68 @@ class RetimedReference:
 
     def __call__(self, t):
         s = self.segment_at(t)
-        q0 = self.wp[s["index"]]
         tau = t - s["t_start"]
-        vmax, amax = self._limits[s["index"]]
+        if s.get("kind") == "ramp":
+            # Cubic-in-time deceleration from v0 to rest: vel = v0 (1 - u)^2, u = tau / T.
+            u = min(max(tau / s["T"], 0.0), 1.0)
+            return s["q0"] + s["v0"] * s["T"] * (1.0 - (1.0 - u) ** 3) / 3.0, s["v0"] * (1.0 - u) ** 2
         pos, vel = np.zeros(4), np.zeros(4)
         for j in range(4):
-            pos[j], vel[j] = Y._trap(tau, s["d"][j], vmax[j], amax[j], s["T"])
-        return q0 + pos, vel
+            pos[j], vel[j] = Y._trap(tau, s["d"][j], s["vmax"][j], s["amax"][j], s["T"])
+        return s["q0"] + pos, vel
 
-    def stop_segment(self, t_stop, q_stop):
-        """End the segment active at t_stop there; the next segment starts from the reached state q_stop.
+    def stop_segment(self, t_stop, q_stop, ramp_s=None):
+        """End the dig at t_stop and continue from the reached state q_stop.
 
-        Earlier motion is unchanged. The next segment keeps its absolute end pose and its time
-        scaling, and later segments are shifted in time with their dwells preserved."""
+        Without ramp_s the next segment starts rest-to-rest at q_stop. With ramp_s a deceleration
+        segment of that length starts at the dig reference velocity at t_stop and reaches rest
+        after ramp_s; the next segment then starts from the ramp end pose. Its absolute end pose
+        is kept, and later segments shift in time with dwells preserved."""
         i = next(j for j, s in enumerate(self.segments) if s["t_start"] <= t_stop < s["t_end"] - 1e-12)
         cur = self.segments[i]
-        cur["t_end"] = float(t_stop)
         if i + 1 == len(self.segments):
+            cur["t_end"] = float(t_stop)
             self.T = float(t_stop)
             return
+        v_stop = self(t_stop)[1]
+        cur["t_end"] = float(t_stop)
         nxt = self.segments[i + 1]
-        k = nxt["index"]
-        target = self.wp[k + 1].copy()
-        self.wp[k] = np.asarray(q_stop, float).copy()
-        d = target - self.wp[k]
-        vmax, amax = self._limits[i + 1]
-        tm = max(Y._duration(abs(d[j]), vmax[j], amax[j]) for j in range(4))
-        dwell = nxt["t_end"] - nxt["t_move"]
-        nxt.update(d=d, T=tm, t_start=float(t_stop), t_move=float(t_stop) + tm)
-        nxt["t_end"] = nxt["t_move"] + dwell
-        for j in range(i + 2, len(self.segments)):
+        q_next0 = np.asarray(q_stop, float).copy()
+        t = float(t_stop)
+        ramp = None
+        if ramp_s is not None:
+            if not np.isfinite(ramp_s) or ramp_s <= 0:
+                raise ValueError("stop ramp must be positive and finite")
+            ramp = dict(
+                kind="ramp",
+                name="stop_ramp",
+                index=nxt["index"],
+                t_start=t,
+                T=float(ramp_s),
+                t_move=t + float(ramp_s),
+                t_end=t + float(ramp_s),
+                payload=nxt["payload"],
+                q0=q_next0,
+                v0=np.asarray(v_stop, float).copy(),
+                d=np.zeros(4),
+                vmax=nxt["vmax"],
+                amax=nxt["amax"],
+            )
+            q_next0 = q_next0 + ramp["v0"] * ramp["T"] / 3.0
+            self.segments.insert(i + 1, ramp)
+            t = ramp["t_end"]
+            nxt = self.segments[i + 2]
+        d = nxt["end_q"] - q_next0
+        tm = max(Y._duration(abs(d[j]), nxt["vmax"][j], nxt["amax"][j]) for j in range(4))
+        nxt.update(q0=q_next0, d=d, T=tm)
+        first = i + 2 if ramp is not None else i + 1
+        for j in range(first, len(self.segments)):
             s = self.segments[j]
             dwell = s["t_end"] - s["t_move"]
-            s.update(t_start=self.segments[j - 1]["t_end"])
-            s["t_move"] = s["t_start"] + s["T"]
+            s["t_start"] = t
+            s["t_move"] = t + s["T"]
             s["t_end"] = s["t_move"] + dwell
+            t = s["t_end"]
         self.T = self.segments[-1]["t_end"]
 
 
@@ -131,11 +163,14 @@ def simulate_cycle(
     bank_weights=PROVISIONAL_CONFLUENCE,
     record_trace=False,
     target_payload_kg=None,
+    stop_ramp_s=None,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
     target_payload_kg: None keeps the fixed-trajectory dig. A number ends the dig at the first control
-    step where collected soil mass reaches it, then continues with the next segment from the reached state."""
+    step where collected soil mass reaches it, then continues with the next segment from the reached state.
+    stop_ramp_s: None starts the next segment rest-to-rest at the stop. A number first decelerates the dig
+    reference velocity to rest over that many seconds (velocity continuous at the stop)."""
     env = CycleEnv(cfg)
     env.reset(seed=cfg.seed)
     dt = env.dt
@@ -235,7 +270,9 @@ def simulate_cycle(
 
             X = np.vstack([x, sol.y.T])
             rates = []
-            sp = seg_peaks[name]
+            sp = seg_peaks.setdefault(
+            name, dict(peak_lpm=0.0, peak_bank_lpm=0.0, peak_ind_kw=0.0, peak_com_kw=0.0, peak_ratio=0.0)
+        )
             for s_t, y in zip(grid, X, strict=True):
                 tau_app = F.actuator_torque(s_t, y, p)
                 tau_req = F.actuator_torque(
@@ -300,7 +337,7 @@ def simulate_cycle(
             and (k + 1) * dt < seg["t_end"]
         ):
             fill_stop_s = (k + 1) * dt
-            ref.stop_segment(fill_stop_s, x[:4])
+            ref.stop_segment(fill_stop_s, x[:4], ramp_s=stop_ramp_s)
             n_ctrl = round(ref.T / dt)
         qr_end, _ = ref((k + 1) * dt)
         boom_errs.append(float(qr_end[1] - x[1]))
@@ -332,6 +369,7 @@ def simulate_cycle(
         target_payload_kg=target_payload_kg,
         target_reached=None if target_payload_kg is None else fill_stop_s is not None,
         fill_stop_s=fill_stop_s,
+        stop_ramp_s=stop_ramp_s,
         contact_ms=dt * 1000.0 / contact_parts,
         cycle_s=float(n_ctrl * dt),
         dig_s=dig_s,
@@ -391,6 +429,12 @@ def main():
         "--soil", choices=SOILS, default=None, help="Soil key; default from configs/27_j1_cycle.yaml"
     )
     parser.add_argument(
+        "--stop-ramp-s",
+        type=float,
+        default=None,
+        help="Decelerate the dig reference to rest over this many seconds at the fill stop; default from configs/27_j1_protocol_v2.yaml (null)",
+    )
+    parser.add_argument(
         "--target-payload-kg",
         type=float,
         default=None,
@@ -402,6 +446,7 @@ def main():
     if args.soil is not None:
         cfg.soil = args.soil
     target = args.target_payload_kg if args.target_payload_kg is not None else cfg.target_payload_kg
+    ramp = args.stop_ramp_s if args.stop_ramp_s is not None else cfg.stop_ramp_s
     base_ref = CycleEnv(cfg).ref
     segs = ("dig",) if args.mode == "dig" else None
     supply = strict_supply(args.eff, args.aux_kw) if args.strict else None
@@ -416,6 +461,7 @@ def main():
             supply=supply,
             method=args.method,
             target_payload_kg=target,
+            stop_ramp_s=ramp,
         )
         res["mode"] = args.mode
         res["factor"] = f
