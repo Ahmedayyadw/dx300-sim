@@ -751,22 +751,26 @@ def main():
     )
     rows = []
     for f in args.factors:
-        ref = RetimedReference(base_ref, factor=f, segments=segs)
-        res = simulate_cycle(
-            cfg,
-            ref,
-            cartesian=args.cartesian,
-            contact_parts=args.parts,
-            supply=supply,
-            method=args.method,
-            target_payload_kg=target,
-            stop_ramp_s=ramp,
-            diagnose_strict=args.diagnose_strict,
-            soil_after_stop=args.soil_after_stop,
-            exit_phase=args.exit_phase,
-            exit_s=args.exit_s,
-            exit_clearance_m=args.exit_clearance_m,
-        )
+        # One failing factor must not stop the others: record the error and continue.
+        try:
+            ref = RetimedReference(base_ref, factor=f, segments=segs)
+            res = simulate_cycle(
+                cfg,
+                ref,
+                cartesian=args.cartesian,
+                contact_parts=args.parts,
+                supply=supply,
+                method=args.method,
+                target_payload_kg=target,
+                stop_ramp_s=ramp,
+                diagnose_strict=args.diagnose_strict,
+                soil_after_stop=args.soil_after_stop,
+                exit_phase=args.exit_phase,
+                exit_s=args.exit_s,
+                exit_clearance_m=args.exit_clearance_m,
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded per factor, run continues
+            res = dict(error=f"{type(exc).__name__}: {exc}")
         res["mode"] = args.mode
         res["factor"] = f
         rows.append(res)
