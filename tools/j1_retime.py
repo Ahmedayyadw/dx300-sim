@@ -64,6 +64,72 @@ def share_time_lost(t, served_ratio):
     return float(trapezoid(1.0 / s - 1.0, t)), float(s.min())
 
 
+CURL_MARGIN_DEG = 0.2  # keep the bucket this far inside the strict-geometry curl limit
+
+
+def _strict_ok(q, p):
+    try:
+        F.kvec(q, p)
+    except ValueError:
+        return False
+    return True
+
+
+def curl_exit_pose(q_stop, z_surf, clearance_m, p):
+    """Exit pose after the fill stop: bucket to the reachable curl limit, then boom raised until the tip
+    reaches z_surf + clearance_m. Arm and swing stay at the stop pose (ASSUMPTION: boom-only lift).
+
+    Returns (q_exit, bucket_limit_rad). The bucket limit is found by bisection on strict geometry
+    (F.kvec raises outside the cylinder stroke); the pose sits CURL_MARGIN_DEG inside it.
+    Raises ValueError if the stop pose is not strict-feasible or the boom cannot reach the clearance."""
+    ps = dict(p, strict_geometry=True)
+    q = np.asarray(q_stop, float).copy()
+    if not _strict_ok(q, ps):
+        raise ValueError("Stop pose is outside strict geometry")
+    lo, hi = float(q[3]), float(np.radians(-90.0))
+    if _strict_ok(np.r_[q[:3], hi], ps):
+        raise ValueError("Bucket curl limit not found above -90 deg")
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if _strict_ok(np.r_[q[:3], mid], ps):
+            lo = mid
+        else:
+            hi = mid
+    qc = np.r_[q[:3], lo + np.radians(CURL_MARGIN_DEG)]
+    if not _strict_ok(qc, ps):
+        raise ValueError("Curl pose with margin is outside strict geometry")
+    target_z = float(z_surf) + float(clearance_m)
+
+    def tip_z(qq):
+        return float(B.kin(qq, ps)[0][1])
+
+    if tip_z(qc) >= target_z:
+        return qc, lo
+    step = np.radians(0.05)
+    b = float(qc[1])
+    for _ in range(int(round(np.radians(90.0) / step))):
+        b_next = b + step
+        cand = qc.copy()
+        cand[1] = b_next
+        if not _strict_ok(cand, ps):
+            raise ValueError("Boom stroke limit reached before the tip clears the surface")
+        if tip_z(cand) >= target_z:
+            a, c = b, b_next
+            for _ in range(60):
+                m = 0.5 * (a + c)
+                cm = qc.copy()
+                cm[1] = m
+                if tip_z(cm) >= target_z:
+                    c = m
+                else:
+                    a = m
+            qe = qc.copy()
+            qe[1] = c
+            return qe, lo
+        b = b_next
+    raise ValueError("Boom cannot raise the tip to the clearance height")
+
+
 class RetimedReference:
     """Stretch selected segments of a Reference while keeping waypoint poses exact.
 
@@ -118,13 +184,17 @@ class RetimedReference:
             pos[j], vel[j] = Y._trap(tau, s["d"][j], s["vmax"][j], s["amax"][j], s["T"])
         return s["q0"] + pos, vel
 
-    def stop_segment(self, t_stop, q_stop, ramp_s=None):
+    def stop_segment(self, t_stop, q_stop, ramp_s=None, exit_to=None, exit_s=None):
         """End the dig at t_stop and continue from the reached state q_stop.
 
         Without ramp_s the next segment starts rest-to-rest at q_stop. With ramp_s a deceleration
         segment of that length starts at the dig reference velocity at t_stop and reaches rest
         after ramp_s; the next segment then starts from the ramp end pose. Its absolute end pose
-        is kept, and later segments shift in time with dwells preserved."""
+        is kept, and later segments shift in time with dwells preserved.
+
+        exit_to with exit_s inserts a rest-to-rest "curl_exit" segment (same trapezoid as the other
+        segments, duration max(exit_s, fastest move time)) after the ramp, ending at exit_to. The next segment starts from
+        exit_to."""
         i = next(j for j, s in enumerate(self.segments) if s["t_start"] <= t_stop < s["t_end"] - 1e-12)
         cur = self.segments[i]
         if i + 1 == len(self.segments):
@@ -159,10 +229,38 @@ class RetimedReference:
             self.segments.insert(i + 1, ramp)
             t = ramp["t_end"]
             nxt = self.segments[i + 2]
+        pos = i + 2 if ramp is not None else i + 1
+        if exit_to is not None:
+            if exit_s is None or not np.isfinite(exit_s) or exit_s <= 0:
+                raise ValueError("exit_s must be positive and finite")
+            exit_to = np.asarray(exit_to, float).copy()
+            d_e = exit_to - q_next0
+            need = max(Y._duration(abs(d_e[j]), nxt["vmax"][j], nxt["amax"][j]) for j in range(4))
+            # The requested exit_s is a floor: the boom/bucket reference limits cannot make the move faster.
+            t_exit = max(float(exit_s), need)
+            ex = dict(
+                index=nxt["index"],
+                name="curl_exit",
+                t_start=t,
+                T=t_exit,
+                t_move=t + t_exit,
+                t_end=t + t_exit,
+                d=d_e,
+                payload=nxt["payload"],
+                q0=q_next0.copy(),
+                end_q=exit_to.copy(),
+                vmax=nxt["vmax"],
+                amax=nxt["amax"],
+            )
+            self.segments.insert(pos, ex)
+            t = ex["t_end"]
+            q_next0 = exit_to.copy()
+            pos += 1
+            nxt = self.segments[pos]
         d = nxt["end_q"] - q_next0
         tm = max(Y._duration(abs(d[j]), nxt["vmax"][j], nxt["amax"][j]) for j in range(4))
         nxt.update(q0=q_next0, d=d, T=tm)
-        first = i + 2 if ramp is not None else i + 1
+        first = pos
         for j in range(first, len(self.segments)):
             s = self.segments[j]
             dwell = s["t_end"] - s["t_move"]
@@ -189,12 +287,18 @@ def simulate_cycle(
     stop_ramp_s=None,
     diagnose_strict=False,
     soil_after_stop=False,
+    exit_phase="none",
+    exit_s=1.0,
+    exit_clearance_m=0.3,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
     soil_after_stop: False keeps the original behaviour (no soil force after a fill stop). True applies
     soil contact on non-dig segments while the tip is below the soil surface, with the collected mass frozen;
     adds soil_exit_s, post_stop_soil_kJ and post_stop_payload_change_kg to the summary.
+    exit_phase: "none" keeps the fill stop as the end of the dig. "curl" inserts a "curl_exit" segment after
+    the fill stop (and after any stop ramp): bucket to the reachable curl limit, boom raised until the tip is
+    exit_clearance_m above the soil surface, over exit_s seconds. Needs target_payload_kg.
     diagnose_strict: False leaves the summary unchanged. True adds `strict_diag` (binding limit,
     requested vs cap, per-actuator demand/served/pressure proxy, tip and soil contact state) on failure.
 
@@ -202,6 +306,10 @@ def simulate_cycle(
     step where collected soil mass reaches it, then continues with the next segment from the reached state.
     stop_ramp_s: None starts the next segment rest-to-rest at the stop. A number first decelerates the dig
     reference velocity to rest over that many seconds (velocity continuous at the stop)."""
+    if exit_phase not in ("none", "curl"):
+        raise ValueError(f"exit_phase must be 'none' or 'curl', got {exit_phase!r}")
+    if exit_phase == "curl" and target_payload_kg is None:
+        raise ValueError("exit_phase='curl' needs a fill stop: set target_payload_kg")
     env = CycleEnv(cfg)
     env.reset(seed=cfg.seed)
     dt = env.dt
@@ -209,6 +317,7 @@ def simulate_cycle(
         ref = copy.deepcopy(ref)
     n_ctrl = round(ref.T / dt)
     fill_stop_s = None
+    exit_info = None
     base = dict(env.base, cartesian_tip_force=bool(cartesian))
     if supply is not None:
         base["supply"] = dict(supply)
@@ -402,8 +511,9 @@ def simulate_cycle(
                 )
             if share:
                 lost_s, min_s = share_time_lost(grid, share_s)
-                seg_share[name]["time_lost_s"] += lost_s
-                seg_share[name]["min_scale"] = min(seg_share[name]["min_scale"], min_s)
+                sh = seg_share.setdefault(name, dict(time_lost_s=0.0, min_scale=1.0))
+                sh["time_lost_s"] += lost_s
+                sh["min_scale"] = min(sh["min_scale"], min_s)
                 if min_s < 1 - 1e-9:
                     share_overshoot = True
             dg, dn, dl, dnet = trapezoid(rates, grid, axis=0)
@@ -442,7 +552,28 @@ def simulate_cycle(
         ):
             fill_stop_s = (k + 1) * dt
             post_soil["m_stop"] = float(soil.m_s)
-            ref.stop_segment(fill_stop_s, x[:4], ramp_s=stop_ramp_s)
+            exit_to = None
+            if exit_phase == "curl":
+                if soil.z_surf is None:
+                    raise ValueError("exit_phase='curl' needs a soil surface from the dig contact")
+                exit_to, bucket_limit = curl_exit_pose(x[:4], soil.z_surf, exit_clearance_m, base)
+            ref.stop_segment(
+                fill_stop_s,
+                x[:4],
+                ramp_s=stop_ramp_s,
+                exit_to=exit_to,
+                exit_s=exit_s if exit_to is not None else None,
+            )
+            if exit_to is not None:
+                ex = next(s for s in ref.segments if s["name"] == "curl_exit")
+                exit_info = dict(
+                    T=float(ex["T"]),
+                    window=[float(ex["t_start"]), float(ex["t_end"])],
+                    end_q=ex["end_q"].copy(),
+                    end_tip_z=float(B.kin(ex["end_q"], base)[0][1]),
+                    bucket_limit=float(bucket_limit),
+                    z_surf=float(soil.z_surf),
+                )
             n_ctrl = round(ref.T / dt)
         qr_end, _ = ref((k + 1) * dt)
         boom_errs.append(float(qr_end[1] - x[1]))
@@ -471,6 +602,20 @@ def simulate_cycle(
         extra["post_stop_soil_kJ"] = post_soil["J"] / 1000.0
         extra["post_stop_payload_change_kg"] = (
             0.0 if post_soil["m_stop"] is None else float(soil.m_s - post_soil["m_stop"])
+        )
+    if exit_phase == "curl":
+        extra.update(
+            exit_phase="curl",
+            exit_s=float(exit_s),
+            exit_s_effective=float(exit_info["T"]),
+            curl_exit_peak_lpm=float(seg_peaks.get("curl_exit", {}).get("peak_lpm", 0.0)),
+            soil_exit_s=post_soil["exit_s"],
+            payload_at_exit_kg=float(soil.m_s),  # fill is frozen from the stop, so this is the stop payload
+            z_surf_m=exit_info["z_surf"],
+            curl_exit_window_s=exit_info["window"],
+            curl_exit_end_pose_deg=[float(v) for v in np.degrees(exit_info["end_q"])],
+            curl_exit_end_tip_z_m=exit_info["end_tip_z"],
+            curl_bucket_limit_deg=float(np.degrees(exit_info["bucket_limit"])),
         )
     if share:
         min_scale = float(min(v["min_scale"] for v in seg_share.values()))
@@ -559,6 +704,16 @@ def main():
         action="store_true",
         help="On strict failure, add strict_diag (limit, requested vs cap, per-actuator, contact state)",
     )
+    parser.add_argument(
+        "--exit-phase",
+        choices=("none", "curl"),
+        default="none",
+        help="curl: after the fill stop, curl the bucket to its reachable limit and raise the tip before lift_swing",
+    )
+    parser.add_argument("--exit-s", type=float, default=1.0, help="Duration of the curl_exit segment [s]")
+    parser.add_argument(
+        "--exit-clearance-m", type=float, default=0.3, help="Tip height above the soil surface at the exit end [m]"
+    )
     parser.add_argument("--eff", type=float, default=1.0)
     parser.add_argument("--aux-kw", type=float, default=0.0)
     parser.add_argument("--method", choices=("Radau", "BDF"), default="Radau")
@@ -604,6 +759,9 @@ def main():
             stop_ramp_s=ramp,
             diagnose_strict=args.diagnose_strict,
             soil_after_stop=args.soil_after_stop,
+            exit_phase=args.exit_phase,
+            exit_s=args.exit_s,
+            exit_clearance_m=args.exit_clearance_m,
         )
         res["mode"] = args.mode
         res["factor"] = f
