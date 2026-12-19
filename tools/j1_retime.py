@@ -22,6 +22,7 @@ from dx300sim import flex8dof_ctrl as C
 from dx300sim import flex8dof_cycle as Y
 from dx300sim import flex8dof_pins as P
 from dx300sim.j1_cycle_env import CycleEnv
+from dx300sim import j1_hydraulics as H
 from dx300sim.j1_hydraulics import PROVISIONAL_CONFLUENCE, pump_demand
 from tools.j1_duty import excess
 from tools.j1_energy import storage
@@ -36,9 +37,31 @@ def retime_config():
     return OmegaConf.merge(config(), OmegaConf.load("configs/27_j1_protocol_v2.yaml"))
 
 
-def strict_supply(eff, aux_kw):
-    """Shared pooled supply limit used by the strict CLI and tests."""
-    return dict(shaft_kw=NET_KW, efficiency=eff, auxiliary_kw=aux_kw, reject_shortfall=True)
+def strict_supply(eff, aux_kw, share=False):
+    """Shared pooled supply limit used by the strict CLI and tests.
+
+    share=True scales actuator flows to the pooled cap (negative flow control + HP regulation)
+    instead of rejecting; the key is added only then, so the default dict is unchanged.
+    Share mode is first-order and computed after the run: the trajectory is NOT slowed, _limit_power
+    still caps torque, and energy and payload come from the full-speed motion. Any sub-step with
+    served_ratio < 1 makes strict_feasible False."""
+    supply = dict(shaft_kw=NET_KW, efficiency=eff, auxiliary_kw=aux_kw, reject_shortfall=True)
+    if share:
+        supply["shortfall"] = "share"
+    return supply
+
+
+def share_time_lost(t, served_ratio):
+    """First-order time penalty from flow sharing on one interval, computed after the run.
+
+    If every actuator runs at scale s(t) <= 1 of its demand, the same motion would take ~1/s longer.
+    Returns (integral of (1/s - 1) dt [s], min s). The trajectory is NOT slowed: this does not feed
+    back into dynamics, _limit_power still caps torque, and energy and payload come from the full-speed motion."""
+    s = np.asarray(served_ratio, float)
+    t = np.asarray(t, float)
+    if s.size < 2:
+        return 0.0, float(s.min()) if s.size else 1.0
+    return float(trapezoid(1.0 / s - 1.0, t)), float(s.min())
 
 
 class RetimedReference:
@@ -208,6 +231,11 @@ def simulate_cycle(
         [],
         [],
     )
+    share = bool(supply is not None and supply.get("shortfall") == "share")
+    share_overshoot = False
+    seg_share = {
+        s["name"]: dict(time_lost_s=0.0, min_scale=1.0) for s in ref.segments
+    }
     seg_peaks = {
         s["name"]: dict(
             peak_lpm=0.0,
@@ -298,8 +326,11 @@ def simulate_cycle(
             sp = seg_peaks.setdefault(
             name, dict(peak_lpm=0.0, peak_bank_lpm=0.0, peak_ind_kw=0.0, peak_com_kw=0.0, peak_ratio=0.0)
         )
+            share_s = []
             for s_t, y in zip(grid, X, strict=True):
                 tau_app = F.actuator_torque(s_t, y, p)
+                if share:
+                    share_s.append(H.supply_state(y[:4], y[12:16], tau_app, p)["served_ratio"])
                 tau_req = F.actuator_torque(
                     s_t, y, {kk: vv for kk, vv in p.items() if kk not in ("supply", "sat")} | {"sat": False}
                 )
@@ -338,6 +369,12 @@ def simulate_cycle(
                         float(pw.sum() - lo_w.sum() - damp),
                     )
                 )
+            if share:
+                lost_s, min_s = share_time_lost(grid, share_s)
+                seg_share[name]["time_lost_s"] += lost_s
+                seg_share[name]["min_scale"] = min(seg_share[name]["min_scale"], min_s)
+                if min_s < 1 - 1e-9:
+                    share_overshoot = True
             dg, dn, dl, dnet = trapezoid(rates, grid, axis=0)
             gross_j += float(dg)
             neg_j += float(dn)
@@ -386,10 +423,19 @@ def simulate_cycle(
     errs = np.asarray(boom_errs, float) if boom_errs else np.array([np.nan])
     dig_s = float(ref.segments[0]["t_end"] - ref.segments[0]["t_start"])
     extra = {"strict_diag": strict_diag} if diagnose_strict else {}
+    if share:
+        min_scale = float(min(v["min_scale"] for v in seg_share.values()))
+        extra["share"] = dict(
+            total_time_lost_s=float(sum(v["time_lost_s"] for v in seg_share.values())),
+            min_scale=min_scale,
+            max_overshoot_pct=100.0 * (1.0 / min_scale - 1.0),
+            share_feasible=True,
+            per_segment=seg_share,
+        )
     summary = dict(
         **extra,
-        feasible=strict_error is None and (first_over is None),
-        strict_feasible=(strict_error is None) if supply is not None else None,
+        feasible=strict_error is None and (first_over is None) and not share_overshoot,
+        strict_feasible=(strict_error is None and not share_overshoot) if supply is not None else None,
         strict_error=strict_error,
         method=method,
         cartesian=bool(cartesian),
@@ -449,6 +495,12 @@ def main():
     parser.add_argument("--parts", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
     parser.add_argument(
+        "--supply-mode",
+        choices=("reject", "share"),
+        default="reject",
+        help="share: scale flows to the pooled cap and report time lost (requires --strict)",
+    )
+    parser.add_argument(
         "--diagnose-strict",
         action="store_true",
         help="On strict failure, add strict_diag (limit, requested vs cap, per-actuator, contact state)",
@@ -481,7 +533,9 @@ def main():
     ramp = args.stop_ramp_s if args.stop_ramp_s is not None else cfg.stop_ramp_s
     base_ref = CycleEnv(cfg).ref
     segs = ("dig",) if args.mode == "dig" else None
-    supply = strict_supply(args.eff, args.aux_kw) if args.strict else None
+    supply = (
+        strict_supply(args.eff, args.aux_kw, share=args.supply_mode == "share") if args.strict else None
+    )
     rows = []
     for f in args.factors:
         ref = RetimedReference(base_ref, factor=f, segments=segs)

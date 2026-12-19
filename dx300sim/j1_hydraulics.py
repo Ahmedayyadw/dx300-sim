@@ -95,7 +95,8 @@ def supply_state(q, speed, torque, p):
         min(cfg.get("max_lpm", np.inf), p["Q"] * 60000),
         cfg["efficiency"],
     )
-    if cfg.get("reject_shortfall", True) and np.any(flow - delivered > 1e-8):
+    share = cfg.get("shortfall") == "share"
+    if not share and cfg.get("reject_shortfall", True) and np.any(flow - delivered > 1e-8):
         flow_cap = min(cfg.get("max_lpm", np.inf), p["Q"] * 60000)
         shaft_cap = cfg["shaft_kw"] - auxiliary
         requested_kw = float((bar * flow).sum() / 600 / cfg["efficiency"])
@@ -123,9 +124,11 @@ def supply_state(q, speed, torque, p):
         if np.array_equal(flow, delivered)
         else _limit_power(torque, power, shaft * cfg["efficiency"] * 1000)
     )
+    served_ratio = float(np.min(np.divide(delivered, flow, out=np.ones(4), where=flow > 0)))
     return dict(
         demand_lpm=flow,
         served_lpm=delivered,
+        served_ratio=served_ratio,
         shaft_kw=shaft + auxiliary,
         pump_kw=shaft,
         torque=limited,
