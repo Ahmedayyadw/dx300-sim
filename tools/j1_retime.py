@@ -8,10 +8,12 @@ Diagnostic only; does not modify historical configs or committed CSVs.
 """
 
 import argparse
+import copy
 import json
 from pathlib import Path
 
 import numpy as np
+from omegaconf import OmegaConf
 from scipy.integrate import solve_ivp, trapezoid
 
 from dx300sim import bucket_soil as B
@@ -25,6 +27,18 @@ from tools.j1_duty import excess
 from tools.j1_energy import storage
 from tools.j1_protocol import config
 from tools.j1_screen import NET_KW
+
+SOILS = ("clay", "sand", "gravel")
+
+
+def retime_config():
+    """Protocol config plus the opt-in retiming settings in configs/27_j1_protocol_v2.yaml."""
+    return OmegaConf.merge(config(), OmegaConf.load("configs/27_j1_protocol_v2.yaml"))
+
+
+def strict_supply(eff, aux_kw):
+    """Shared pooled supply limit used by the strict CLI and tests."""
+    return dict(shaft_kw=NET_KW, efficiency=eff, auxiliary_kw=aux_kw, reject_shortfall=True)
 
 
 class RetimedReference:
@@ -74,6 +88,35 @@ class RetimedReference:
             pos[j], vel[j] = Y._trap(tau, s["d"][j], vmax[j], amax[j], s["T"])
         return q0 + pos, vel
 
+    def stop_segment(self, t_stop, q_stop):
+        """End the segment active at t_stop there; the next segment starts from the reached state q_stop.
+
+        Earlier motion is unchanged. The next segment keeps its absolute end pose and its time
+        scaling, and later segments are shifted in time with their dwells preserved."""
+        i = next(j for j, s in enumerate(self.segments) if s["t_start"] <= t_stop < s["t_end"] - 1e-12)
+        cur = self.segments[i]
+        cur["t_end"] = float(t_stop)
+        if i + 1 == len(self.segments):
+            self.T = float(t_stop)
+            return
+        nxt = self.segments[i + 1]
+        k = nxt["index"]
+        target = self.wp[k + 1].copy()
+        self.wp[k] = np.asarray(q_stop, float).copy()
+        d = target - self.wp[k]
+        vmax, amax = self._limits[i + 1]
+        tm = max(Y._duration(abs(d[j]), vmax[j], amax[j]) for j in range(4))
+        dwell = nxt["t_end"] - nxt["t_move"]
+        nxt.update(d=d, T=tm, t_start=float(t_stop), t_move=float(t_stop) + tm)
+        nxt["t_end"] = nxt["t_move"] + dwell
+        for j in range(i + 2, len(self.segments)):
+            s = self.segments[j]
+            dwell = s["t_end"] - s["t_move"]
+            s.update(t_start=self.segments[j - 1]["t_end"])
+            s["t_move"] = s["t_start"] + s["T"]
+            s["t_end"] = s["t_move"] + dwell
+        self.T = self.segments[-1]["t_end"]
+
 
 def simulate_cycle(
     cfg,
@@ -87,12 +130,19 @@ def simulate_cycle(
     engine_rpm=1900.0,
     bank_weights=PROVISIONAL_CONFLUENCE,
     record_trace=False,
+    target_payload_kg=None,
 ):
-    """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace)."""
+    """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
+
+    target_payload_kg: None keeps the fixed-trajectory dig. A number ends the dig at the first control
+    step where collected soil mass reaches it, then continues with the next segment from the reached state."""
     env = CycleEnv(cfg)
     env.reset(seed=cfg.seed)
     dt = env.dt
+    if target_payload_kg is not None:
+        ref = copy.deepcopy(ref)
     n_ctrl = round(ref.T / dt)
+    fill_stop_s = None
     base = dict(env.base, cartesian_tip_force=bool(cartesian))
     if supply is not None:
         base["supply"] = dict(supply)
@@ -132,7 +182,8 @@ def simulate_cycle(
     strict_error = None
     limit_lpm = base["Q"] * 60000.0
 
-    for k in range(n_ctrl):
+    k = 0
+    while k < n_ctrl:
         t_ctrl = k * dt
         seg = ref.segment_at(t_ctrl + 1e-9)
         name = seg["name"]
@@ -241,8 +292,19 @@ def simulate_cycle(
             x = end
         if strict_error is not None:
             break
+        if (
+            target_payload_kg is not None
+            and fill_stop_s is None
+            and seg["name"] == "dig"
+            and soil.m_s >= target_payload_kg
+            and (k + 1) * dt < seg["t_end"]
+        ):
+            fill_stop_s = (k + 1) * dt
+            ref.stop_segment(fill_stop_s, x[:4])
+            n_ctrl = round(ref.T / dt)
         qr_end, _ = ref((k + 1) * dt)
         boom_errs.append(float(qr_end[1] - x[1]))
+        k += 1
 
     ts_arr = np.asarray(ts_all, float)
     q_arr = np.asarray(q_all, float)
@@ -267,6 +329,9 @@ def simulate_cycle(
         strict_error=strict_error,
         method=method,
         cartesian=bool(cartesian),
+        target_payload_kg=target_payload_kg,
+        target_reached=None if target_payload_kg is None else fill_stop_s is not None,
+        fill_stop_s=fill_stop_s,
         contact_ms=dt * 1000.0 / contact_parts,
         cycle_s=float(n_ctrl * dt),
         dig_s=dig_s,
@@ -322,16 +387,24 @@ def main():
     parser.add_argument("--aux-kw", type=float, default=0.0)
     parser.add_argument("--method", choices=("Radau", "BDF"), default="Radau")
     parser.add_argument("--out", type=Path)
+    parser.add_argument(
+        "--soil", choices=SOILS, default=None, help="Soil key; default from configs/27_j1_cycle.yaml"
+    )
+    parser.add_argument(
+        "--target-payload-kg",
+        type=float,
+        default=None,
+        help="End the dig at this collected soil mass; default from configs/27_j1_protocol_v2.yaml (null)",
+    )
     args = parser.parse_args()
 
-    cfg = config()
+    cfg = retime_config()
+    if args.soil is not None:
+        cfg.soil = args.soil
+    target = args.target_payload_kg if args.target_payload_kg is not None else cfg.target_payload_kg
     base_ref = CycleEnv(cfg).ref
     segs = ("dig",) if args.mode == "dig" else None
-    supply = (
-        dict(shaft_kw=NET_KW, efficiency=args.eff, auxiliary_kw=args.aux_kw, reject_shortfall=True)
-        if args.strict
-        else None
-    )
+    supply = strict_supply(args.eff, args.aux_kw) if args.strict else None
     rows = []
     for f in args.factors:
         ref = RetimedReference(base_ref, factor=f, segments=segs)
@@ -342,6 +415,7 @@ def main():
             contact_parts=args.parts,
             supply=supply,
             method=args.method,
+            target_payload_kg=target,
         )
         res["mode"] = args.mode
         res["factor"] = f
