@@ -604,18 +604,22 @@ def simulate_cycle(
             0.0 if post_soil["m_stop"] is None else float(soil.m_s - post_soil["m_stop"])
         )
     if exit_phase == "curl":
+        # No fill stop (target never reached) means no curl_exit segment: report it, leave the fields None.
+        ei = exit_info
+        applied = ei is not None
         extra.update(
             exit_phase="curl",
+            exit_applied=applied,
             exit_s=float(exit_s),
-            exit_s_effective=float(exit_info["T"]),
-            curl_exit_peak_lpm=float(seg_peaks.get("curl_exit", {}).get("peak_lpm", 0.0)),
-            soil_exit_s=post_soil["exit_s"],
-            payload_at_exit_kg=float(soil.m_s),  # fill is frozen from the stop, so this is the stop payload
-            z_surf_m=exit_info["z_surf"],
-            curl_exit_window_s=exit_info["window"],
-            curl_exit_end_pose_deg=[float(v) for v in np.degrees(exit_info["end_q"])],
-            curl_exit_end_tip_z_m=exit_info["end_tip_z"],
-            curl_bucket_limit_deg=float(np.degrees(exit_info["bucket_limit"])),
+            exit_s_effective=float(ei["T"]) if applied else None,
+            curl_exit_peak_lpm=float(seg_peaks["curl_exit"]["peak_lpm"]) if applied else None,
+            soil_exit_s=post_soil["exit_s"] if applied else None,
+            payload_at_exit_kg=float(soil.m_s) if applied else None,  # fill is frozen from the stop
+            z_surf_m=ei["z_surf"] if applied else None,
+            curl_exit_window_s=ei["window"] if applied else None,
+            curl_exit_end_pose_deg=[float(v) for v in np.degrees(ei["end_q"])] if applied else None,
+            curl_exit_end_tip_z_m=ei["end_tip_z"] if applied else None,
+            curl_bucket_limit_deg=float(np.degrees(ei["bucket_limit"])) if applied else None,
         )
     if share:
         min_scale = float(min(v["min_scale"] for v in seg_share.values()))
