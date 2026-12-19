@@ -133,7 +133,7 @@ class SoilContact:
             raise ValueError("Inadmissible wedge")
         return value
 
-    def step(self, x, qd_ref, p, dt):
+    def step(self, x, qd_ref, p, dt, freeze_fill=False):
         if dt<=0 or not np.isfinite(np.r_[x,qd_ref,dt]).all():
             raise ValueError("Expected finite state and positive step")
         q, qd = x[:4], x[4:8]
@@ -150,7 +150,8 @@ class SoilContact:
         forward = max(0.,float(v@v_ref)/speed) if speed>1e-9 else 0.
         if v[1] > 0 or v_ref[1] > 0:  # ESTIMATED exit criterion
             forward = 0.
-        self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
+        if not freeze_fill:  # opt-in: after the fill stop the collected soil mass is held fixed
+            self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
         bl = (piv - tip)/np.linalg.norm(piv - tip)
         alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1)))); alpha_c = min(max(alpha, 10.0), 90.0)
         Pc = self.fee(d, alpha_c) if d > 0 else 0.0

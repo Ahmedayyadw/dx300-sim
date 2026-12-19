@@ -188,9 +188,13 @@ def simulate_cycle(
     target_payload_kg=None,
     stop_ramp_s=None,
     diagnose_strict=False,
+    soil_after_stop=False,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
+    soil_after_stop: False keeps the original behaviour (no soil force after a fill stop). True applies
+    soil contact on non-dig segments while the tip is below the soil surface, with the collected mass frozen;
+    adds soil_exit_s, post_stop_soil_kJ and post_stop_payload_change_kg to the summary.
     diagnose_strict: False leaves the summary unchanged. True adds `strict_diag` (binding limit,
     requested vs cap, per-actuator demand/served/pressure proxy, tip and soil contact state) on failure.
 
@@ -250,13 +254,26 @@ def simulate_cycle(
     strict_diag = None
     limit_lpm = base["Q"] * 60000.0
 
+    post_soil = dict(exit_s=None, J=0.0, m_stop=None)
+
+    def _tip_z(q):
+        return float(B.kin(q[:4], base)[0][1])
+
     k = 0
     while k < n_ctrl:
         t_ctrl = k * dt
         seg = ref.segment_at(t_ctrl + 1e-9)
         name = seg["name"]
         dig = name == "dig"
-        parts = int(contact_parts) if dig else 1
+        post_contact = bool(
+            soil_after_stop
+            and fill_stop_s is not None
+            and not dig
+            and post_soil["exit_s"] is None
+            and soil.z_surf is not None
+            and _tip_z(x) < soil.z_surf
+        )
+        parts = int(contact_parts) if (dig or post_contact) else 1
         h = dt / parts
         samples = C.samples(h, fine_s)
         qr, vr = ref(t_ctrl)
@@ -274,12 +291,26 @@ def simulate_cycle(
             t1 = float(t_edges[sub + 1])
             before = storage(x, p)
             p_step = C.with_payload(base, payload)
+            engaged = False
             if dig:
                 tau_ext = soil.step(x, ref(t0)[1], p_step, h)
                 p_step["tau_ext"] = tau_ext
                 p_step["F_tip_ext"] = soil.F_tip.copy()
                 payload = soil.m_s
             else:
+                if (
+                    soil_after_stop
+                    and fill_stop_s is not None
+                    and post_soil["exit_s"] is None
+                    and soil.z_surf is not None
+                ):
+                    if _tip_z(x) < soil.z_surf:
+                        engaged = True
+                        tau_ext = soil.step(x, ref(t0)[1], p_step, h, freeze_fill=True)
+                        p_step["tau_ext"] = tau_ext
+                        p_step["F_tip_ext"] = soil.F_tip.copy()
+                    else:
+                        post_soil["exit_s"] = t0
                 payload = soil.m_s if seg["payload"] > 0 else 0.0
             p = C.with_payload(p_step, payload)
             p["tau_fn"] = command
@@ -388,6 +419,17 @@ def simulate_cycle(
                     soil_j += float(p["tau_ext"] @ (end[:4] - x[:4]))
                 _, extra = P.pitch_couples(end, p)
                 peak_mismatch = max(peak_mismatch, float(np.max(np.abs(extra))))
+            if engaged:
+                if cartesian:
+                    work = float(p["F_tip_ext"] @ (B.kin(end[:4], p)[0] - B.kin(x[:4], p)[0]))
+                else:
+                    work = float(p["tau_ext"] @ (end[:4] - x[:4]))
+                post_soil["J"] += work
+                soil_j += work  # enters residual_J, same as dig-phase soil work
+                _, extra = P.pitch_couples(end, p)
+                peak_mismatch = max(peak_mismatch, float(np.max(np.abs(extra))))
+                if _tip_z(end) >= soil.z_surf:
+                    post_soil["exit_s"] = t1
             x = end
         if strict_error is not None:
             break
@@ -399,6 +441,7 @@ def simulate_cycle(
             and (k + 1) * dt < seg["t_end"]
         ):
             fill_stop_s = (k + 1) * dt
+            post_soil["m_stop"] = float(soil.m_s)
             ref.stop_segment(fill_stop_s, x[:4], ramp_s=stop_ramp_s)
             n_ctrl = round(ref.T / dt)
         qr_end, _ = ref((k + 1) * dt)
@@ -423,6 +466,12 @@ def simulate_cycle(
     errs = np.asarray(boom_errs, float) if boom_errs else np.array([np.nan])
     dig_s = float(ref.segments[0]["t_end"] - ref.segments[0]["t_start"])
     extra = {"strict_diag": strict_diag} if diagnose_strict else {}
+    if soil_after_stop:
+        extra["soil_exit_s"] = post_soil["exit_s"]
+        extra["post_stop_soil_kJ"] = post_soil["J"] / 1000.0
+        extra["post_stop_payload_change_kg"] = (
+            0.0 if post_soil["m_stop"] is None else float(soil.m_s - post_soil["m_stop"])
+        )
     if share:
         min_scale = float(min(v["min_scale"] for v in seg_share.values()))
         extra["share"] = dict(
@@ -501,6 +550,11 @@ def main():
         help="share: scale flows to the pooled cap and report time lost (requires --strict)",
     )
     parser.add_argument(
+        "--soil-after-stop",
+        action="store_true",
+        help="Opt-in: soil contact after the fill stop while the tip is below the surface (fill frozen)",
+    )
+    parser.add_argument(
         "--diagnose-strict",
         action="store_true",
         help="On strict failure, add strict_diag (limit, requested vs cap, per-actuator, contact state)",
@@ -549,6 +603,7 @@ def main():
             target_payload_kg=target,
             stop_ramp_s=ramp,
             diagnose_strict=args.diagnose_strict,
+            soil_after_stop=args.soil_after_stop,
         )
         res["mode"] = args.mode
         res["factor"] = f
