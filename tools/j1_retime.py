@@ -416,6 +416,7 @@ def simulate_cycle(
     post_stop_veps=0.05,
     handover="step",
     handover_s=0.2,
+    fill_stop="boundary",
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
@@ -436,6 +437,9 @@ def simulate_cycle(
 
     target_payload_kg: None keeps the fixed-trajectory dig. A number ends the dig at the first control
     step where collected soil mass reaches it, then continues with the next segment from the reached state.
+    fill_stop: "boundary" (default) tests the target once per control step, so the payload overshoots by up to
+    one step of filling. "predictive" tests after every contact sub-step h and stops when
+    m + mdot * h/2 >= target (nearest sub-step); the rest of that control step already runs on the next segment.
     stop_ramp_s: None starts the next segment rest-to-rest at the stop. A number first decelerates the dig
     reference velocity to rest over that many seconds (velocity continuous at the stop)."""
     if post_stop_mode not in ("zoh", "rhs"):
@@ -444,6 +448,11 @@ def simulate_cycle(
         raise ValueError("post_stop_mode='rhs' needs cartesian tip force")
     if not (np.isfinite(post_stop_veps) and post_stop_veps > 0):
         raise ValueError("post_stop_veps must be positive and finite")
+    if fill_stop not in ("boundary", "predictive"):
+        raise ValueError(f"fill_stop must be boundary or predictive, got {fill_stop!r}")
+    predictive = fill_stop == "predictive"
+    if predictive and target_payload_kg is None:
+        raise ValueError("fill_stop='predictive' needs a fill target: set target_payload_kg")
     if exit_phase not in ("none", "curl"):
         raise ValueError(f"exit_phase must be 'none' or 'curl', got {exit_phase!r}")
     if handover not in ("step", "bumpless"):
@@ -516,6 +525,41 @@ def simulate_cycle(
     switches = []
     last_dig = last_u = blend = None  # previous step law and final boom torque; active blend
 
+    def stop_dig(t_stop):
+        nonlocal fill_stop_s, exit_info, n_ctrl
+        fill_stop_s = t_stop
+        post_soil["m_stop"] = float(soil.m_s)
+        exit_to = None
+        exit_flow = None
+        if exit_phase == "curl" and exit_s == "auto":
+            cap = min((supply or {}).get("max_lpm", np.inf), limit_lpm)
+            exit_flow = (base, cap * (1.0 - exit_margin))
+        if exit_phase == "curl":
+            if soil.z_surf is None:
+                raise ValueError("exit_phase='curl' needs a soil surface from the dig contact")
+            exit_to, bucket_limit = curl_exit_pose(x[:4], soil.z_surf, exit_clearance_m, base)
+        ref.stop_segment(
+            fill_stop_s,
+            x[:4],
+            ramp_s=stop_ramp_s,
+            exit_to=exit_to,
+            exit_s=exit_s if exit_to is not None else None,
+            exit_flow=exit_flow,
+        )
+        if exit_to is not None:
+            ex = next(s for s in ref.segments if s["name"] == "curl_exit")
+            exit_info = dict(
+                T=float(ex["T"]),
+                window=[float(ex["t_start"]), float(ex["t_end"])],
+                end_q=ex["end_q"].copy(),
+                end_tip_z=float(B.kin(ex["end_q"], base)[0][1]),
+                bucket_limit=float(bucket_limit),
+                z_surf=float(soil.z_surf),
+            )
+            if exit_flow is not None:
+                exit_info.update(ref_peak=ex["ref_peak_lpm"], limit=float(exit_flow[1]))
+        n_ctrl = round(ref.T / dt)
+
     k = 0
     while k < n_ctrl:
         t_ctrl = k * dt
@@ -562,6 +606,7 @@ def simulate_cycle(
             t0 = float(t_edges[sub])
             t1 = float(t_edges[sub + 1])
             before = storage(x, p)
+            m_before = soil.m_s
             p_step = C.with_payload(base, payload)
             engaged = False
             if dig:
@@ -722,50 +767,32 @@ def simulate_cycle(
                 if _tip_z(end) >= soil.z_surf:
                     post_soil["exit_s"] = t1
             x = end
+            if (
+                predictive
+                and dig
+                and fill_stop_s is None
+                and soil.m_s + 0.5 * (soil.m_s - m_before) >= target_payload_kg
+                and t1 < seg["t_end"] - 1e-12
+            ):
+                stop_dig(t1)
+                if sub + 1 < parts:  # rest of this control step runs on the segment after the dig
+                    seg = ref.segment_at(t1 + 1e-9)
+                    name, dig = seg["name"], False
+                    base_u = env.pd.boom(x, *ref(t1), env.base)
         if strict_error is not None:
             break
         if bumpless:
             # before any stop_segment edit of ref: torque of this step's law at its end
             last_dig, last_u = dig, float(command((k + 1) * dt - 1e-9, x, p)[1])
         if (
-            target_payload_kg is not None
+            not predictive
+            and target_payload_kg is not None
             and fill_stop_s is None
             and seg["name"] == "dig"
             and soil.m_s >= target_payload_kg
             and (k + 1) * dt < seg["t_end"]
         ):
-            fill_stop_s = (k + 1) * dt
-            post_soil["m_stop"] = float(soil.m_s)
-            exit_to = None
-            exit_flow = None
-            if exit_phase == "curl" and exit_s == "auto":
-                cap = min((supply or {}).get("max_lpm", np.inf), limit_lpm)
-                exit_flow = (base, cap * (1.0 - exit_margin))
-            if exit_phase == "curl":
-                if soil.z_surf is None:
-                    raise ValueError("exit_phase='curl' needs a soil surface from the dig contact")
-                exit_to, bucket_limit = curl_exit_pose(x[:4], soil.z_surf, exit_clearance_m, base)
-            ref.stop_segment(
-                fill_stop_s,
-                x[:4],
-                ramp_s=stop_ramp_s,
-                exit_to=exit_to,
-                exit_s=exit_s if exit_to is not None else None,
-                exit_flow=exit_flow,
-            )
-            if exit_to is not None:
-                ex = next(s for s in ref.segments if s["name"] == "curl_exit")
-                exit_info = dict(
-                    T=float(ex["T"]),
-                    window=[float(ex["t_start"]), float(ex["t_end"])],
-                    end_q=ex["end_q"].copy(),
-                    end_tip_z=float(B.kin(ex["end_q"], base)[0][1]),
-                    bucket_limit=float(bucket_limit),
-                    z_surf=float(soil.z_surf),
-                )
-                if exit_flow is not None:
-                    exit_info.update(ref_peak=ex["ref_peak_lpm"], limit=float(exit_flow[1]))
-            n_ctrl = round(ref.T / dt)
+            stop_dig((k + 1) * dt)
         qr_end, _ = ref((k + 1) * dt)
         boom_errs.append(float(qr_end[1] - x[1]))
         k += 1
@@ -835,6 +862,8 @@ def simulate_cycle(
         extra["post_stop_reversals"] = count_reversals(post_soil["v_r"])
         extra["surface_crossings"] = post_soil["crossings"] if rhs else None
         extra["surface_jump_max_kN"] = post_soil["jump_N"] / 1000.0 if rhs else None
+    if predictive:
+        extra["fill_stop"] = fill_stop
     summary = dict(
         **extra,
         feasible=strict_error is None and (first_over is None) and not share_overshoot,
@@ -972,6 +1001,13 @@ def main():
         help="Decelerate the dig reference to rest over this many seconds at the fill stop; default from configs/27_j1_protocol_v2.yaml (null)",
     )
     parser.add_argument(
+        "--fill-stop",
+        choices=("boundary", "predictive"),
+        default="boundary",
+        help="Fill-stop test (needs a fill target): once per control step (default), or per contact sub-step "
+        "with a half-sub-step prediction of the collected mass",
+    )
+    parser.add_argument(
         "--target-payload-kg",
         type=float,
         default=None,
@@ -1018,6 +1054,7 @@ def main():
                 handover_s=args.handover_s,
                 post_stop_mode=args.post_stop_mode,
                 post_stop_veps=args.post_stop_veps,
+                fill_stop=args.fill_stop,
             )
         except Exception as exc:  # noqa: BLE001 - recorded per factor, run continues
             res = dict(error=f"{type(exc).__name__}: {exc}", error_tb=traceback.format_exc())
