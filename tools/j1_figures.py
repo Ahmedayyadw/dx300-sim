@@ -169,9 +169,9 @@ def flowcap(cells, path, cap=CAP_LPM):
         _bars(ax, segments, series)
         ax.axhline(cap, color="#303840", ls="--", lw=0.8, label=f"cap {cap:g} L/min")
         ax.set_title(soil, loc="left", fontsize=8.5)
-        ax.set_ylabel("Peak demand (L/min)")
     handles, labels = axs.flat[0].get_legend_handles_labels()
     fig.legend(handles, labels, ncol=2, loc="upper center", frameon=False)
+    fig.supylabel("Peak demand (L/min)", fontsize=8)
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.4 / fig.get_figheight()))
     _save(fig, path)
 
