@@ -39,17 +39,21 @@ def retime_config():
     return OmegaConf.merge(config(), OmegaConf.load("configs/27_j1_protocol_v2.yaml"))
 
 
-def strict_supply(eff, aux_kw, share=False):
+def strict_supply(eff, aux_kw, share=False, flow_prop=False):
     """Shared pooled supply limit used by the strict CLI and tests.
 
     share=True scales actuator flows to the pooled cap (negative flow control + HP regulation)
     instead of rejecting; the key is added only then, so the default dict is unchanged.
     Share mode is first-order and computed after the run: the trajectory is NOT slowed, _limit_power
     still caps torque, and energy and payload come from the full-speed motion. Any sub-step with
-    served_ratio < 1 makes strict_feasible False."""
+    served_ratio < 1 makes strict_feasible False.
+    flow_prop=True limits actuator speeds inside the plant instead (closed loop, proportional to the
+    reference speeds); served_ratio then reflects shaft power only."""
     supply = dict(shaft_kw=NET_KW, efficiency=eff, auxiliary_kw=aux_kw, reject_shortfall=True)
     if share:
         supply["shortfall"] = "share"
+    if flow_prop:
+        supply["shortfall"] = "flow_prop"
     return supply
 
 
@@ -475,6 +479,8 @@ def simulate_cycle(
     base = dict(env.base, cartesian_tip_force=bool(cartesian))
     if supply is not None:
         base["supply"] = dict(supply)
+        if F.flow_limited(base):
+            base["flow_ref"] = ref  # same object: follows stop_segment edits
     soil = B.SoilContact(cfg.soil)
     payload = ref.segments[0]["payload"]
     q0, _ = ref(0.0)
@@ -498,7 +504,8 @@ def simulate_cycle(
         [],
         [],
     )
-    share = bool(supply is not None and supply.get("shortfall") == "share")
+    share = bool(supply is not None and supply.get("shortfall") in ("share", "flow_prop"))
+    throttle_j, q_log = 0.0, []
     share_overshoot = False
     seg_share = {
         s["name"]: dict(time_lost_s=0.0, min_scale=1.0) for s in ref.segments
@@ -687,11 +694,14 @@ def simulate_cycle(
             sp = seg_peaks.setdefault(
             name, dict(peak_lpm=0.0, peak_bank_lpm=0.0, peak_ind_kw=0.0, peak_com_kw=0.0, peak_ratio=0.0)
         )
-            share_s = []
+            share_s, throttle_w = [], []
             for s_t, y in zip(grid, X, strict=True):
                 tau_app = F.actuator_torque(s_t, y, p)
                 if share:
                     share_s.append(H.supply_state(y[:4], y[12:16], tau_app, p)["served_ratio"])
+                    q_log.append(y[:4].copy())
+                    if F.flow_limited(p):
+                        throttle_w.append(float(H.throttle_torque(s_t, y, p) @ y[12:16]))
                 tau_req = F.actuator_torque(
                     s_t, y, {kk: vv for kk, vv in p.items() if kk not in ("supply", "sat")} | {"sat": False}
                 )
@@ -737,6 +747,8 @@ def simulate_cycle(
                 sh["min_scale"] = min(sh["min_scale"], min_s)
                 if min_s < 1 - 1e-9:
                     share_overshoot = True
+            if throttle_w:
+                throttle_j += float(trapezoid(throttle_w, grid))
             dg, dn, dl, dnet = trapezoid(rates, grid, axis=0)
             gross_j += float(dg)
             neg_j += float(dn)
@@ -859,6 +871,8 @@ def simulate_cycle(
         )
     if bumpless:
         extra.update(handover=handover, handover_s=float(handover_s), handover_switches=switches)
+    if F.flow_limited(base):
+        extra["flow_limit"] = dict(throttle_loss_kJ=throttle_j / 1000.0)
     if soil_after_stop:
         rhs = post_stop_mode == "rhs"
         extra["post_stop_mode"] = post_stop_mode
@@ -923,6 +937,8 @@ def simulate_cycle(
         bank1_lpm=np.asarray(b1_all, float),
         bank2_lpm=np.asarray(b2_all, float),
     )
+    if share:
+        trace["q"] = np.asarray(q_log, float).reshape(-1, 4)
     return summary, trace
 
 
@@ -941,9 +957,10 @@ def main():
     parser.add_argument("--strict", action="store_true")
     parser.add_argument(
         "--supply-mode",
-        choices=("reject", "share"),
+        choices=("reject", "share", "flow_prop"),
         default="reject",
-        help="share: scale flows to the pooled cap and report time lost (requires --strict)",
+        help="share: scale flows to the pooled cap and report time lost; "
+        "flow_prop: limit actuator speeds to the cap in the plant (both require --strict)",
     )
     parser.add_argument(
         "--soil-after-stop",
@@ -1021,6 +1038,8 @@ def main():
         help="End the dig at this collected soil mass; default from configs/27_j1_protocol_v2.yaml (null)",
     )
     args = parser.parse_args()
+    if args.supply_mode == "flow_prop" and not args.strict:
+        parser.error("--supply-mode flow_prop requires --strict")
 
     cfg = retime_config()
     if args.soil is not None:
@@ -1034,7 +1053,11 @@ def main():
         parser.error("--retime-segments needs --mode dig (uniform already stretches every segment)")
     segs = tuple(args.retime_segments or ("dig",)) if args.mode == "dig" else None
     supply = (
-        strict_supply(args.eff, args.aux_kw, share=args.supply_mode == "share") if args.strict else None
+        strict_supply(
+            args.eff, args.aux_kw, share=args.supply_mode == "share", flow_prop=args.supply_mode == "flow_prop"
+        )
+        if args.strict
+        else None
     )
     rows = []
     for f in args.factors:

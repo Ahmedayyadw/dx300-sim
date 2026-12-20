@@ -88,14 +88,16 @@ def supply_state(q, speed, torque, p):
     auxiliary = cfg.get("auxiliary_kw", 0.0)
     if not np.isfinite(auxiliary) or auxiliary < 0:
         raise ValueError("Invalid auxiliary load")
+    # flow_prop limits flow in the plant (throttle_torque), so only shaft power is allocated here.
+    flow_prop = cfg.get("shortfall") == "flow_prop"
     delivered, shaft = dispatch(
         flow,
         bar,
         cfg["shaft_kw"] - auxiliary,
-        min(cfg.get("max_lpm", np.inf), p["Q"] * 60000),
+        np.finfo(float).max if flow_prop else min(cfg.get("max_lpm", np.inf), p["Q"] * 60000),
         cfg["efficiency"],
     )
-    share = cfg.get("shortfall") == "share"
+    share = flow_prop or cfg.get("shortfall") == "share"
     if not share and cfg.get("reject_shortfall", True) and np.any(flow - delivered > 1e-8):
         flow_cap = min(cfg.get("max_lpm", np.inf), p["Q"] * 60000)
         shaft_cap = cfg["shaft_kw"] - auxiliary
@@ -133,6 +135,46 @@ def supply_state(q, speed, torque, p):
         pump_kw=shaft,
         torque=limited,
     )
+
+
+# flow_prop: numerical settings, not OEM valve data.
+FLOW_CEILING_MARGIN = 0.002  # aim below the cap so throttle compliance stays under it
+FLOW_REF_SPEED_FLOOR = 0.01  # rad/s weight of an uncommanded actuator, so it is not frozen
+THROTTLE_STIFFNESS = 1e9  # N m s/rad
+
+
+def flow_ceiling(coeff, speed, v_ref, cap):
+    """Speed ceilings [rad/s] that hold sum(coeff * |speed|) [L/min] at `cap`.
+
+    Saturated actuators run at lam * |v_ref| (proportional to the commanded speed). Actuators
+    already below that keep their speed and leave the flow to the others. No ceiling below the cap."""
+    speed = np.abs(speed)
+    if (coeff * speed).sum() <= cap:
+        return np.full(speed.shape, np.inf)
+    weight = np.maximum(np.abs(v_ref), FLOW_REF_SPEED_FLOOR)
+    left, denom = cap, (coeff * weight).sum()
+    for i in np.argsort(speed / weight):
+        if speed[i] / weight[i] * denom >= left:
+            break
+        left -= coeff[i] * speed[i]
+        denom -= coeff[i] * weight[i]
+    return left / denom * weight
+
+
+def throttle_torque(t, x, p):
+    """Motor torque removed by the flow limit (subtract from the actuator torque)."""
+    from dx300sim.flex8dof import cyl_arms
+
+    if p.get("flow_ref") is None:
+        raise ValueError("flow_prop needs p['flow_ref'] (the commanded reference)")
+    speed = x[12:16]
+    lever = cyl_arms(x[:4], p)
+    bore, rod = p["cyl"][:, :2].T
+    area = np.pi / 4 * (bore**2 - np.where(lever * speed[1:] < 0, rod**2, 0))
+    coeff = np.abs(np.r_[p["Dm"] * p["ig"], lever * area]) * 60000  # L/min per rad/s
+    cap = min(p["supply"].get("max_lpm", np.inf), p["Q"] * 60000) * (1 - FLOW_CEILING_MARGIN)
+    ceiling = flow_ceiling(coeff, speed, p["flow_ref"](t)[1], cap)
+    return THROTTLE_STIFFNESS * np.sign(speed) * np.maximum(np.abs(speed) - ceiling, 0)
 
 
 # ESTIMATED / [CHECK] provisional tandem two-bank split (swing, boom, arm, bucket) -> (P1, P2).

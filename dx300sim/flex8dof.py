@@ -237,12 +237,20 @@ def boom_losses(q, thd, p):
     return tf + tl
 
 
+def flow_limited(p):
+    """True for the opt-in supply mode that limits actuator speeds to the pump flow."""
+    return p.get("supply", {}).get("shortfall") == "flow_prop"
+
+
 def drive_power(t, x, p):
     """Signed gross actuator power and separate boom losses [W], before B and D."""
     w = x[12:16]
     loss = np.zeros(4)
     if p.get("boom_losses"):
         loss[1] = boom_losses(x[:4], w[1], p)*w[1]
+    if flow_limited(p):
+        from dx300sim.j1_hydraulics import throttle_torque
+        loss += throttle_torque(t, x, p)*w
     return actuator_torque(t, x, p)*w, loss
 
 
@@ -292,6 +300,9 @@ def dyn(t, x, p):
     tau = actuator_torque(t, x, p)
     if p.get('boom_losses'):
         tau = tau.copy(); tau[1] -= boom_losses(q, thd[1], p)
+    if flow_limited(p):
+        from dx300sim.j1_hydraulics import throttle_torque
+        tau = tau - throttle_torque(t, x, p)
     rhs = s - fd.h(q, qd, p['P']) - fd.G(q, p['P'])
     if p.get("elastic_gradient"):
         if p.get("relief_cap") and p.get("sat"):
