@@ -806,7 +806,8 @@ def simulate_cycle(
                     seg = ref.segment_at(t1 + 1e-9)
                     name, dig = seg["name"], False
                     base_u = env.pd.boom(x, *ref(t1), env.base)
-                    if bumpless and not external:
+                    # also with an external controller: the dig law now follows a reference that jumped
+                    if bumpless:
                         blend = None
                         record_switch(t1, name, u_dig)
                         blend = (t1, u_dig)
