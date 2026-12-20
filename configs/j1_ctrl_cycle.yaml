@@ -1,0 +1,17 @@
+# J1 controller comparison: the cycle is an input. Replace these values with the frozen cycle
+# and set preliminary: false. Flags as the 20 Dec reference runs, dig retimed by 1.35.
+preliminary: true
+factor: 1.35
+cartesian: true
+contact_parts: 4
+eff: 0.85
+aux_kw: 10.0
+supply_mode: share
+target_payload_kg: 640.0
+stop_ramp_s: null
+soil_after_stop: true
+exit_phase: curl
+exit_s: 1.0
+exit_clearance_m: 0.3
+post_stop_mode: rhs
+post_stop_veps: 0.05

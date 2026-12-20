@@ -421,8 +421,12 @@ def simulate_cycle(
     handover="step",
     handover_s=0.2,
     fill_stop="boundary",
+    controller=None,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
+
+    controller: None keeps the built-in law. A dx300sim.j1_controllers.Controller commands all four
+    actuators outside the dig (the dig stays common) and records the response.
 
     soil_after_stop: False keeps the original behaviour (no soil force after a fill stop). True applies
     soil contact on non-dig segments while the tip is below the soil surface, with the collected mass frozen;
@@ -587,8 +591,11 @@ def simulate_cycle(
         samples = C.samples(h, fine_s)
         qr, vr = ref(t_ctrl)
         base_u = None if dig else env.pd.boom(x, qr, vr, env.base)
+        held = None if dig or controller is None else controller.step(x, qr, vr)
 
         def command(t, y, pp):
+            if held is not None:
+                return held.copy()
             tau = env.pd.actuator_loop(t, y, env.base, ref)
             if not dig:
                 tau[1] = base_u
@@ -755,6 +762,8 @@ def simulate_cycle(
             loss_j += float(dl)
             net_j += float(dnet)
             end = X[-1].copy()
+            if controller is not None:
+                controller.observe(name, grid, X, p, ref)
             if dig:
                 if cartesian:
                     soil_j += float(p["F_tip_ext"] @ (B.kin(end[:4], p)[0] - B.kin(x[:4], p)[0]))
