@@ -11,6 +11,10 @@ sys.path.insert(0, ".")
 import tools.j1_retime as R  # noqa: E402
 
 soil, handover = sys.argv[1], sys.argv[2]
+# optional: one factor for dig and lift_swing
+factor = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0
+segs = ("dig", "lift_swing") if len(sys.argv) > 3 else ("dig",)
+tag = f"_f{factor}" if len(sys.argv) > 3 else ""
 cfg = R.retime_config()
 cfg.soil = soil
 rec = []
@@ -25,7 +29,7 @@ def pump(q, speed, torque, p, *a):
 
 
 R.pump_demand = pump
-ref = R.RetimedReference(R.CycleEnv(cfg).ref, factor=1.0, segments=("dig",))
+ref = R.RetimedReference(R.CycleEnv(cfg).ref, factor=factor, segments=segs)
 held = []
 orig_stop = R.RetimedReference.stop_segment
 
@@ -42,7 +46,7 @@ res, tr = R.simulate_cycle(
     handover=handover, record_trace=True,
 )
 out = Path("runs/j1-handover-20261220")
-(out / f"{soil}_{handover}.jsonl").write_text(json.dumps(res) + "\n")
+(out / f"{soil}_{handover}{tag}.jsonl").write_text(json.dumps(res) + "\n")
 t = tr["t_s"]
 torque = np.array([r[0] for r in rec]) / 1e3
 flow = np.array([r[1] for r in rec])

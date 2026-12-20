@@ -4,3 +4,5 @@ Repeat run with progress output: the post-stop rhs solve stops advancing in the 
 (arm 271, bucket 223); boom torque 151.6 -> 212.3 kNm.
 clay_bumpless: solver failed at t = 1.3775 s ("Required step size is less than spacing between numbers"),
 see clay_bumpless.log.
+clay_step (handover=step, factor 1.0): no output after 450 s, stopped by timeout.
+Also failing with the same step-size error: clay_bumpless at factor 1.072 and 1.12, gravel_bumpless at 1.072.

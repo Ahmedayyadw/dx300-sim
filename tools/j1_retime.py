@@ -178,6 +178,9 @@ class RetimedReference:
         if not np.isfinite(factor) or factor <= 0:
             raise ValueError("Retiming factor must be positive and finite")
         targets = None if segments is None else set(segments)
+        unknown = (targets or set()) - {s["name"] for s in base_ref.segments}
+        if unknown:
+            raise ValueError(f"unknown segment names: {sorted(unknown)}")
         self.wp = [w.copy() for w in base_ref.wp]
         self.segments = []
         t = 0.0
@@ -891,6 +894,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("dig", "uniform"), default="dig")
     parser.add_argument("--factors", type=float, nargs="+", default=[1.0, 1.21656, 1.25, 1.30, 1.35])
+    parser.add_argument(
+        "--retime-segments",
+        nargs="+",
+        default=None,
+        help="Segments the factor stretches in --mode dig (default: dig)",
+    )
     parser.add_argument("--cartesian", action="store_true")
     parser.add_argument("--parts", type=int, default=1)
     parser.add_argument("--strict", action="store_true")
@@ -978,7 +987,9 @@ def main():
     target = args.target_payload_kg if args.target_payload_kg is not None else cfg.target_payload_kg
     ramp = args.stop_ramp_s if args.stop_ramp_s is not None else cfg.stop_ramp_s
     base_ref = CycleEnv(cfg).ref
-    segs = ("dig",) if args.mode == "dig" else None
+    if args.retime_segments is not None and args.mode != "dig":
+        parser.error("--retime-segments needs --mode dig (uniform already stretches every segment)")
+    segs = tuple(args.retime_segments or ("dig",)) if args.mode == "dig" else None
     supply = (
         strict_supply(args.eff, args.aux_kw, share=args.supply_mode == "share") if args.strict else None
     )
@@ -1011,6 +1022,8 @@ def main():
         except Exception as exc:  # noqa: BLE001 - recorded per factor, run continues
             res = dict(error=f"{type(exc).__name__}: {exc}", error_tb=traceback.format_exc())
         res["mode"] = args.mode
+        if args.retime_segments is not None:
+            res["retime_segments"] = args.retime_segments
         res["factor"] = f
         res.update(
             soil=cfg.soil, contact_parts=args.parts, rtol=float(cfg.rtol), wall_s=time.perf_counter() - started
