@@ -411,6 +411,8 @@ def simulate_cycle(
     exit_margin=0.02,
     post_stop_mode="zoh",
     post_stop_veps=0.05,
+    handover="step",
+    handover_s=0.2,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
@@ -423,6 +425,9 @@ def simulate_cycle(
     exit_s="auto": shortest curl_exit with reference pump flow <= cap * (1 - exit_margin);
     adds exit_ref_peak_lpm and exit_flow_limit_lpm. Bounds the planned motion only, not closed-loop
     transients such as the boom torque handover at the fill stop.
+    handover: the boom runs the stiff actuator loop in the dig and the sampled PD elsewhere. "step" switches
+    at once (original behaviour). "bumpless" starts the new law from the torque commanded before the
+    switch and blends linearly to the new law over handover_s seconds; adds handover_switches.
     diagnose_strict: False leaves the summary unchanged. True adds `strict_diag` (binding limit,
     requested vs cap, per-actuator demand/served/pressure proxy, tip and soil contact state) on failure.
 
@@ -438,6 +443,10 @@ def simulate_cycle(
         raise ValueError("post_stop_veps must be positive and finite")
     if exit_phase not in ("none", "curl"):
         raise ValueError(f"exit_phase must be 'none' or 'curl', got {exit_phase!r}")
+    if handover not in ("step", "bumpless"):
+        raise ValueError(f"handover must be 'step' or 'bumpless', got {handover!r}")
+    if not (np.isfinite(handover_s) and handover_s > 0):
+        raise ValueError("handover_s must be positive and finite")
     if not 0.0 <= exit_margin < 1.0:
         raise ValueError(f"exit_margin must be in [0, 1), got {exit_margin!r}")
     if exit_phase == "curl" and target_payload_kg is None:
@@ -500,6 +509,10 @@ def simulate_cycle(
     def _tip_z(q):
         return float(B.kin(q[:4], base)[0][1])
 
+    bumpless = handover == "bumpless"
+    switches = []
+    last_dig = last_u = blend = None  # previous step law and final boom torque; active blend
+
     k = 0
     while k < n_ctrl:
         t_ctrl = k * dt
@@ -524,7 +537,22 @@ def simulate_cycle(
             tau = env.pd.actuator_loop(t, y, env.base, ref)
             if not dig:
                 tau[1] = base_u
+            if blend is not None:
+                a = min(max((t - blend[0]) / handover_s, 0.0), 1.0)
+                tau[1] = blend[1] + a * (tau[1] - blend[1])
             return tau
+
+        if bumpless and last_dig is not None and dig != last_dig:
+            blend = None
+            switches.append(
+                dict(
+                    t_s=float(t_ctrl),
+                    segment=name,
+                    from_Nm=float(last_u),
+                    to_Nm=float(command(t_ctrl, x, p)[1]),
+                )
+            )
+            blend = (t_ctrl, last_u)
 
         t_edges = np.linspace(k * dt, (k + 1) * dt, parts + 1)
         for sub in range(parts):
@@ -693,6 +721,9 @@ def simulate_cycle(
             x = end
         if strict_error is not None:
             break
+        if bumpless:
+            # before any stop_segment edit of ref: torque of this step's law at its end
+            last_dig, last_u = dig, float(command((k + 1) * dt - 1e-9, x, p)[1])
         if (
             target_payload_kg is not None
             and fill_stop_s is None
@@ -792,6 +823,8 @@ def simulate_cycle(
             share_feasible=True,
             per_segment=seg_share,
         )
+    if bumpless:
+        extra.update(handover=handover, handover_s=float(handover_s), handover_switches=switches)
     if soil_after_stop:
         rhs = post_stop_mode == "rhs"
         extra["post_stop_mode"] = post_stop_mode
@@ -893,6 +926,13 @@ def main():
         "--exit-margin", type=float, default=0.02, help="Margin under the cap for --exit-s auto"
     )
     parser.add_argument(
+        "--handover",
+        choices=("step", "bumpless"),
+        default="step",
+        help="Boom law switch: bumpless blends from the torque before the switch",
+    )
+    parser.add_argument("--handover-s", type=float, default=0.2, help="Bumpless blend window [s]")
+    parser.add_argument(
         "--post-stop-mode",
         choices=("zoh", "rhs"),
         default="zoh",
@@ -963,6 +1003,8 @@ def main():
                 exit_s=args.exit_s,
                 exit_clearance_m=args.exit_clearance_m,
                 exit_margin=args.exit_margin,
+                handover=args.handover,
+                handover_s=args.handover_s,
                 post_stop_mode=args.post_stop_mode,
                 post_stop_veps=args.post_stop_veps,
             )

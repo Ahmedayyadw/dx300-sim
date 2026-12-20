@@ -1,0 +1,7 @@
+gravel bumpless: fill_stop 1.1 payload 641.3 residual -39.1 overshoot 6.0 time_lost 0.092 gross 393.06 cycle 17.85
+  switch curl_exit t 1.100 from 19.5 to 216.2 kNm
+  dig         peak   504 at t   0.455 (+0.455) sw/bm/arm/bk [  0.  23. 265. 216.] boom tau -9.1 max step 10ms 0.8 kNm
+  curl_exit   peak   500 at t   1.100 (+0.000) sw/bm/arm/bk [  0.   5. 272. 223.] boom tau 19.5 max step 10ms 0.7 kNm
+  lift_swing  peak   524 at t   5.300 (+1.692) sw/bm/arm/bk [100. 313. 105.   5.] boom tau 243.9 max step 10ms 0.4 kNm
+  dump        peak   290 at t  11.100 (+1.937) sw/bm/arm/bk [  0.   8. 112. 171.] boom tau 231.8 max step 10ms 0.8 kNm
+  swing_back  peak   279 at t  16.203 (+3.896) sw/bm/arm/bk [ 96. 165.  18.   0.] boom tau 223.4 max step 10ms 0.3 kNm
