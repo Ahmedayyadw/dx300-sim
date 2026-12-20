@@ -10,6 +10,7 @@ Diagnostic only; does not modify historical configs or committed CSVs.
 import argparse
 import copy
 import json
+import time
 import traceback
 from pathlib import Path
 
@@ -272,6 +273,78 @@ class RetimedReference:
         self.T = self.segments[-1]["t_end"]
 
 
+def solve_post_stop(soil, p, x, grid, v_eps, method, rtol, atol):
+    """One post-stop sub-step with the soil force inside the ODE (post_stop_mode='rhs').
+
+    The soil work is an extra state, W' = F(y) . v_tip(y), v_tip = J(q) qd[1:4], integrated by the solver
+    with the same tolerances. The tip reaching the soil surface (tip_z = z_surf, going up) is a terminal
+    event: the rest of the sub-step is integrated from there with no soil force (W' = 0), so the solver
+    never steps across the jump of the force law. Returns (solution on grid[1:] with W stripped, work [J],
+    states where the tip crosses the surface); solution.t_stop is the event time or None."""
+
+    def surface(s, y):
+        return B.kin(y[:4], p)[0][1] - soil.z_surf
+
+    def fun(s, y):
+        force = soil.resist_smooth(y[:16], p, v_eps)
+        power = force @ (B.kin(y[:4], p)[2] @ y[5:8])
+        return np.r_[F.dyn(s, y[:16], {**p, "F_tip_ext": force}), power]
+
+    def fun_free(s, y):
+        return np.r_[F.dyn(s, y[:16], {**p, "F_tip_ext": np.zeros(2)}), 0.0]
+
+    def leg(rhs, t_start, y_start, t_eval, event):
+        return solve_ivp(
+            rhs, (t_start, grid[-1]), y_start, t_eval=t_eval, events=event,
+            method=method, rtol=rtol, atol=atol,
+        )
+
+    surface.terminal = True
+    surface.direction = 1.0
+    out = grid[1:]
+    sol = leg(fun, grid[0], np.r_[x, 0.0], out, surface)
+    t = np.asarray(sol.t, float)
+    y = np.asarray(sol.y, float).reshape(17, len(t))
+    crossings = [c[:16].copy() for c in sol.y_events[0]]
+    sol.t_stop = None
+    if sol.status == 1:  # stopped at the surface
+        sol.t_stop = float(sol.t_events[0][0])
+        y_stop = sol.y_events[0][0]
+        work = float(y_stop[16])
+        if sol.t_stop < grid[-1]:
+            # count, without stopping, any further crossing in the force-free remainder
+            def recross(s, v):
+                return surface(s, v)
+
+            rest = leg(fun_free, sol.t_stop, y_stop, out[out > sol.t_stop], recross)
+            t = np.r_[t, rest.t]
+            y = np.hstack([y, np.asarray(rest.y, float).reshape(17, len(rest.t))])
+            # the root at the start of this leg is the event already counted
+            crossings += [
+                c[:16].copy()
+                for tc, c in zip(rest.t_events[0], rest.y_events[0], strict=True)
+                if tc > sol.t_stop + 1e-9
+            ]
+            sol.success, sol.message = rest.success, rest.message
+    else:
+        work = float(y[16, -1]) if len(t) else 0.0
+    sol.t, sol.y = t, y[:16]
+    return sol, work, crossings
+
+
+def surface_jump_N(soil, p, x, v_eps):
+    """Size of the resist_smooth step at the soil surface [N]: force just below it, at the state x."""
+    probe = copy.copy(soil)
+    probe.z_surf = float(B.kin(x[:4], p)[0][1]) + 1e-9
+    return float(np.linalg.norm(probe.resist_smooth(x, p, v_eps)))
+
+
+def count_reversals(v_r, deadband=1e-3):
+    """Sign changes of a velocity series [m/s]; samples with |v| <= deadband are ignored."""
+    signs = [np.sign(v) for v in v_r if abs(v) > deadband]
+    return int(sum(a != b for a, b in zip(signs, signs[1:], strict=False)))
+
+
 def simulate_cycle(
     cfg,
     ref,
@@ -291,6 +364,8 @@ def simulate_cycle(
     exit_phase="none",
     exit_s=1.0,
     exit_clearance_m=0.3,
+    post_stop_mode="zoh",
+    post_stop_veps=0.05,
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
@@ -307,6 +382,12 @@ def simulate_cycle(
     step where collected soil mass reaches it, then continues with the next segment from the reached state.
     stop_ramp_s: None starts the next segment rest-to-rest at the stop. A number first decelerates the dig
     reference velocity to rest over that many seconds (velocity continuous at the stop)."""
+    if post_stop_mode not in ("zoh", "rhs"):
+        raise ValueError(f"post_stop_mode must be zoh or rhs, got {post_stop_mode!r}")
+    if post_stop_mode == "rhs" and not cartesian:
+        raise ValueError("post_stop_mode='rhs' needs cartesian tip force")
+    if not (np.isfinite(post_stop_veps) and post_stop_veps > 0):
+        raise ValueError("post_stop_veps must be positive and finite")
     if exit_phase not in ("none", "curl"):
         raise ValueError(f"exit_phase must be 'none' or 'curl', got {exit_phase!r}")
     if exit_phase == "curl" and target_payload_kg is None:
@@ -364,7 +445,7 @@ def simulate_cycle(
     strict_diag = None
     limit_lpm = base["Q"] * 60000.0
 
-    post_soil = dict(exit_s=None, J=0.0, m_stop=None)
+    post_soil = dict(exit_s=None, J=0.0, m_stop=None, v_r=[], crossings=0, jump_N=0.0)
 
     def _tip_z(q):
         return float(B.kin(q[:4], base)[0][1])
@@ -416,9 +497,13 @@ def simulate_cycle(
                 ):
                     if _tip_z(x) < soil.z_surf:
                         engaged = True
-                        tau_ext = soil.step(x, ref(t0)[1], p_step, h, freeze_fill=True)
-                        p_step["tau_ext"] = tau_ext
-                        p_step["F_tip_ext"] = soil.F_tip.copy()
+                        if post_stop_mode == "rhs":
+                            # fix A: force evaluated inside the ODE right-hand side (continuous in state)
+                            p_step["F_tip_ext"] = soil.resist_smooth(x, p_step, post_stop_veps)
+                        else:
+                            tau_ext = soil.step(x, ref(t0)[1], p_step, h, freeze_fill=True)
+                            p_step["tau_ext"] = tau_ext
+                            p_step["F_tip_ext"] = soil.F_tip.copy()
                     else:
                         post_soil["exit_s"] = t0
                 payload = soil.m_s if seg["payload"] > 0 else 0.0
@@ -427,16 +512,27 @@ def simulate_cycle(
             mass_j += storage(x, p) - before
 
             grid = np.linspace(t0, t1, samples + 1)
+            rhs_now = engaged and post_stop_mode == "rhs"
             try:
-                sol = solve_ivp(
-                    lambda s, y: F.dyn(s, y, p),
-                    (grid[0], grid[-1]),
-                    x,
-                    t_eval=grid[1:],
-                    method=method,
-                    rtol=cfg.rtol,
-                    atol=cfg.atol,
-                )
+                if rhs_now:
+                    sol, rhs_work, crossed = solve_post_stop(
+                        soil, p, x, grid, post_stop_veps, method, cfg.rtol, cfg.atol
+                    )
+                    post_soil["crossings"] += len(crossed)
+                    for y_cross in crossed:
+                        post_soil["jump_N"] = max(
+                            post_soil["jump_N"], surface_jump_N(soil, p, y_cross, post_stop_veps)
+                        )
+                else:
+                    sol = solve_ivp(
+                        lambda s, y: F.dyn(s, y, p),
+                        (grid[0], grid[-1]),
+                        x,
+                        t_eval=grid[1:],
+                        method=method,
+                        rtol=cfg.rtol,
+                        atol=cfg.atol,
+                    )
                 C.check_solution(sol, grid[1:])
             except ValueError as exc:
                 strict_error = f"k={k}, sub={sub}, t0={t0:.4f}s ({name}): {exc}"
@@ -531,7 +627,10 @@ def simulate_cycle(
                 _, extra = P.pitch_couples(end, p)
                 peak_mismatch = max(peak_mismatch, float(np.max(np.abs(extra))))
             if engaged:
-                if cartesian:
+                post_soil["v_r"].extend(float((B.kin(row[:4], p)[2] @ row[5:8])[0]) for row in X)
+                if rhs_now:
+                    work = rhs_work
+                elif cartesian:
                     work = float(p["F_tip_ext"] @ (B.kin(end[:4], p)[0] - B.kin(x[:4], p)[0]))
                 else:
                     work = float(p["tau_ext"] @ (end[:4] - x[:4]))
@@ -631,6 +730,13 @@ def simulate_cycle(
             share_feasible=True,
             per_segment=seg_share,
         )
+    if soil_after_stop:
+        rhs = post_stop_mode == "rhs"
+        extra["post_stop_mode"] = post_stop_mode
+        extra["post_stop_veps"] = float(post_stop_veps) if rhs else None
+        extra["post_stop_reversals"] = count_reversals(post_soil["v_r"])
+        extra["surface_crossings"] = post_soil["crossings"] if rhs else None
+        extra["surface_jump_max_kN"] = post_soil["jump_N"] / 1000.0 if rhs else None
     summary = dict(
         **extra,
         feasible=strict_error is None and (first_over is None) and not share_overshoot,
@@ -717,11 +823,25 @@ def main():
     )
     parser.add_argument("--exit-s", type=float, default=1.0, help="Duration of the curl_exit segment [s]")
     parser.add_argument(
+        "--post-stop-mode",
+        choices=("zoh", "rhs"),
+        default="zoh",
+        help="Post-stop soil (needs --soil-after-stop): zoh = held per sub-step (default); rhs = inside ODE",
+    )
+    parser.add_argument(
+        "--post-stop-veps",
+        type=float,
+        default=0.05,
+        help="Smoothing speed for rhs mode [m/s] (default: %(default)s); convergence: <0.5 %% post-stop work "
+        "change vs 0.005-0.01 on gravel 1.0; values <=0.005 may fail with step-size errors",
+    )
+    parser.add_argument(
         "--exit-clearance-m", type=float, default=0.3, help="Tip height above the soil surface at the exit end [m]"
     )
     parser.add_argument("--eff", type=float, default=1.0)
     parser.add_argument("--aux-kw", type=float, default=0.0)
     parser.add_argument("--method", choices=("Radau", "BDF"), default="Radau")
+    parser.add_argument("--rtol", type=float, default=None, help="Solver rtol; default from configs/27_j1_cycle.yaml")
     parser.add_argument("--out", type=Path)
     parser.add_argument(
         "--soil", choices=SOILS, default=None, help="Soil key; default from configs/27_j1_cycle.yaml"
@@ -743,6 +863,8 @@ def main():
     cfg = retime_config()
     if args.soil is not None:
         cfg.soil = args.soil
+    if args.rtol is not None:
+        cfg.rtol = args.rtol
     target = args.target_payload_kg if args.target_payload_kg is not None else cfg.target_payload_kg
     ramp = args.stop_ramp_s if args.stop_ramp_s is not None else cfg.stop_ramp_s
     base_ref = CycleEnv(cfg).ref
@@ -753,6 +875,7 @@ def main():
     rows = []
     for f in args.factors:
         # One failing factor must not stop the others: record the error and continue.
+        started = time.perf_counter()
         try:
             ref = RetimedReference(base_ref, factor=f, segments=segs)
             res = simulate_cycle(
@@ -769,11 +892,16 @@ def main():
                 exit_phase=args.exit_phase,
                 exit_s=args.exit_s,
                 exit_clearance_m=args.exit_clearance_m,
+                post_stop_mode=args.post_stop_mode,
+                post_stop_veps=args.post_stop_veps,
             )
         except Exception as exc:  # noqa: BLE001 - recorded per factor, run continues
             res = dict(error=f"{type(exc).__name__}: {exc}", error_tb=traceback.format_exc())
         res["mode"] = args.mode
         res["factor"] = f
+        res.update(
+            soil=cfg.soil, contact_parts=args.parts, rtol=float(cfg.rtol), wall_s=time.perf_counter() - started
+        )
         rows.append(res)
         print(json.dumps(res, allow_nan=True), flush=True)
     if args.out is not None:

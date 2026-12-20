@@ -133,6 +133,31 @@ class SoilContact:
             raise ValueError("Inadmissible wedge")
         return value
 
+    def resist_smooth(self, x, p, v_eps):
+        """Post-stop resistance as a continuous function of state (fix A, opt-in). Pure: no state change.
+
+        Same force terms as step(), with the tip direction u = v/|v| scaled by |v|/sqrt(|v|^2+v_eps^2).
+        The force vanishes continuously at zero tip speed (viscous-like inside |v| < v_eps) and keeps its
+        full magnitude above it, so no sign flip occurs inside the ODE. Used on the frozen post-stop path only."""
+        q, qd = x[:4], x[4:8]
+        tip, piv, J = kin(q, p)
+        v = J @ qd[1:4]
+        vn = float(np.linalg.norm(v))
+        s_v = vn / math.sqrt(vn * vn + v_eps * v_eps) if vn > 0 else 0.0
+        u = v / vn if vn > 1e-12 else np.array([-1.0, 0.0])
+        d = max(self.z_surf - tip[1], 0.0)
+        if d <= 0:
+            return np.zeros(2)
+        bl = (piv - tip) / np.linalg.norm(piv - tip)
+        alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1))))
+        alpha_c = min(max(alpha, 10.0), 90.0)
+        Pc = self.fee(d, alpha_c)
+        de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)
+        F_cut = cutting_vector(u, *S.blade_components(Pc, ar, de, d, self.width, self.soil.ca))
+        F_fr = -math.tan(de) * self.m_s * S.G * u
+        F_pen = -self.penetration_pa * TEETH_AREA_M2 * u
+        return s_v * (F_cut + F_fr + F_pen)
+
     def step(self, x, qd_ref, p, dt, freeze_fill=False):
         if dt<=0 or not np.isfinite(np.r_[x,qd_ref,dt]).all():
             raise ValueError("Expected finite state and positive step")

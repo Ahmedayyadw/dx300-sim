@@ -32,3 +32,21 @@ def test_failing_factor_recorded_and_other_factors_run(tmp_path, monkeypatch, ca
     assert rows[1]["factor"] == 1.35
     assert rows[1]["payload_kg"] == 1.0
     assert "error" not in rows[1]
+
+
+def test_rtol_override_and_run_settings_are_recorded(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_simulate(cfg, ref, **kw):
+        seen["rtol"] = cfg.rtol
+        return dict(payload_kg=1.0)
+
+    monkeypatch.setattr(R, "simulate_cycle", fake_simulate)
+    out = tmp_path / "rows.jsonl"
+    argv = ["j1_retime", "--factors", "1.0", "--parts", "4", "--soil", "sand", "--rtol", "5e-7", "--out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    R.main()
+    row = json.loads(out.read_text())
+    assert seen["rtol"] == row["rtol"] == 5e-7
+    assert (row["soil"], row["contact_parts"]) == ("sand", 4)
+    assert row["wall_s"] >= 0.0
