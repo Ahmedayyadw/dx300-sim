@@ -440,6 +440,7 @@ def simulate_cycle(
     fill_stop: "boundary" (default) tests the target once per control step, so the payload overshoots by up to
     one step of filling. "predictive" tests after every contact sub-step h and stops when
     m + mdot * h/2 >= target (nearest sub-step); the rest of that control step already runs on the next segment.
+    target_reached then stays False if the measured payload is below the target, and predicted_reached is True.
     stop_ramp_s: None starts the next segment rest-to-rest at the stop. A number first decelerates the dig
     reference velocity to rest over that many seconds (velocity continuous at the stop)."""
     if post_stop_mode not in ("zoh", "rhs"):
@@ -862,8 +863,11 @@ def simulate_cycle(
         extra["post_stop_reversals"] = count_reversals(post_soil["v_r"])
         extra["surface_crossings"] = post_soil["crossings"] if rhs else None
         extra["surface_jump_max_kN"] = post_soil["jump_N"] / 1000.0 if rhs else None
+    # measured payload at the stop; a predictive stop can fire while it is still short of the target
+    reached = fill_stop_s is not None and post_soil["m_stop"] >= target_payload_kg
     if predictive:
         extra["fill_stop"] = fill_stop
+        extra["predicted_reached"] = fill_stop_s is not None and not reached
     summary = dict(
         **extra,
         feasible=strict_error is None and (first_over is None) and not share_overshoot,
@@ -872,7 +876,7 @@ def simulate_cycle(
         method=method,
         cartesian=bool(cartesian),
         target_payload_kg=target_payload_kg,
-        target_reached=None if target_payload_kg is None else fill_stop_s is not None,
+        target_reached=None if target_payload_kg is None else reached,
         fill_stop_s=fill_stop_s,
         stop_ramp_s=stop_ramp_s,
         contact_ms=dt * 1000.0 / contact_parts,

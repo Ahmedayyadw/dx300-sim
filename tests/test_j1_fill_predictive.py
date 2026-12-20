@@ -40,12 +40,27 @@ def test_boundary_is_the_default_and_unchanged():
 def test_predictive_stops_within_half_a_substep_of_the_target():
     res = _case(fill_stop="predictive")
     assert res["fill_stop"] == "predictive"
-    assert res["target_reached"] is True
+    assert res["target_reached"] is (res["payload_kg"] >= TARGET)
+    assert res["predicted_reached"] is (res["payload_kg"] < TARGET)
     # one 12.5 ms sub-step adds < 20 kg on this dig; nearest sub-step leaves at most half of that
     assert abs(res["payload_kg"] - TARGET) < 10.0
     assert res["fill_stop_s"] < HEAD_BOUNDARY["fill_stop_s"]
     n_sub = res["fill_stop_s"] / 0.0125
     assert n_sub == pytest.approx(round(n_sub), abs=1e-6)  # stop lies on the contact sub-step grid
+
+
+def test_early_predictive_trigger_does_not_claim_the_target():
+    # clay fill saturates near 636.6 kg: the prediction crosses 640, the measured payload never does
+    cfg = R.retime_config()
+    cfg.soil = "clay"
+    ref = R.RetimedReference(CycleEnv(cfg).ref, factor=1.0, segments=("dig",))
+    res = R.simulate_cycle(
+        cfg, ref, cartesian=True, contact_parts=4, target_payload_kg=640.0, fill_stop="predictive"
+    )
+    assert res["fill_stop_s"] is not None
+    assert res["payload_kg"] < 640.0
+    assert res["target_reached"] is False
+    assert res["predicted_reached"] is True
 
 
 def test_predictive_off_grid_stop_works_with_ramp_and_curl_exit():
