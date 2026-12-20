@@ -590,16 +590,13 @@ def simulate_cycle(
                 tau[1] = blend[1] + a * (tau[1] - blend[1])
             return tau
 
+        def record_switch(t_sw, segment, from_u):
+            to_u = float(command(t_sw, x, p)[1])  # the new law alone: call with blend = None
+            switches.append(dict(t_s=float(t_sw), segment=segment, from_Nm=float(from_u), to_Nm=to_u))
+
         if bumpless and last_dig is not None and dig != last_dig:
             blend = None
-            switches.append(
-                dict(
-                    t_s=float(t_ctrl),
-                    segment=name,
-                    from_Nm=float(last_u),
-                    to_Nm=float(command(t_ctrl, x, p)[1]),
-                )
-            )
+            record_switch(t_ctrl, name, last_u)
             blend = (t_ctrl, last_u)
 
         t_edges = np.linspace(k * dt, (k + 1) * dt, parts + 1)
@@ -775,11 +772,17 @@ def simulate_cycle(
                 and soil.m_s + 0.5 * (soil.m_s - m_before) >= target_payload_kg
                 and t1 < seg["t_end"] - 1e-12
             ):
+                # torque of the dig law just before the stop, for a bumpless switch inside this step
+                u_dig = float(command(t1 - 1e-9, x, p)[1]) if bumpless else None
                 stop_dig(t1)
                 if sub + 1 < parts:  # rest of this control step runs on the segment after the dig
                     seg = ref.segment_at(t1 + 1e-9)
                     name, dig = seg["name"], False
                     base_u = env.pd.boom(x, *ref(t1), env.base)
+                    if bumpless:
+                        blend = None
+                        record_switch(t1, name, u_dig)
+                        blend = (t1, u_dig)
         if strict_error is not None:
             break
         if bumpless:

@@ -20,12 +20,12 @@ def _case(monkeypatch=None, **kw):
     return R.simulate_cycle(cfg, ref, cartesian=True, target_payload_kg=300.0, **kw)
 
 
-def _boom_torque_at_switch(monkeypatch, **kw):
+def _boom_torque_at_switch(monkeypatch, switched=None, **kw):
     """Applied boom torque [Nm] on the last dig sample and the first sample after the fill stop.
 
     Stops the run just after the switch so the test does not simulate the whole cycle."""
     seen = []
-    switched = {}
+    switched = {} if switched is None else switched
     orig_pd, orig_stop = R.pump_demand, R.RetimedReference.stop_segment
 
     def pump(q, speed, torque, p, *a):
@@ -36,6 +36,7 @@ def _boom_torque_at_switch(monkeypatch, **kw):
 
     def stop(self, *a, **k):
         switched["at"] = len(seen)
+        switched["t_stop"] = a[0]
         return orig_stop(self, *a, **k)
 
     monkeypatch.setattr(R, "pump_demand", pump)
@@ -53,6 +54,16 @@ def test_default_handover_steps_the_boom_torque(monkeypatch):
 
 def test_bumpless_torque_is_continuous_at_the_switch(monkeypatch):
     before, after = _boom_torque_at_switch(monkeypatch, handover="bumpless")
+    assert after == pytest.approx(before, abs=500.0)
+
+
+def test_bumpless_torque_is_continuous_at_a_mid_step_predictive_stop(monkeypatch):
+    switched = {}
+    before, after = _boom_torque_at_switch(
+        monkeypatch, switched, handover="bumpless", fill_stop="predictive", contact_parts=4
+    )
+    dt = R.CycleEnv(R.retime_config()).dt
+    assert abs(switched["t_stop"] / dt - round(switched["t_stop"] / dt)) > 0.1  # inside a control step
     assert after == pytest.approx(before, abs=500.0)
 
 
