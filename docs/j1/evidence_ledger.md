@@ -78,6 +78,7 @@ Sources:
 |---|---|---|---|
 | Spike is the boom controller handover at the fill stop, not exit timing | boom torque 19.5 to 216 kN m; gravel boom 480 + arm 110 + bucket 114 L/min at +2 ms | MC 20 Dec | preliminary |
 | Reference runs (no post-stop soil), gravel curl_exit peak | 696 / 723 / 729 L/min at factors 1.0 / 1.35 / 1.6; overshoot 41-48 % | `runs/j1-ref-20261220/gravel*.jsonl` | preliminary |
+| Curl exit is bucket-only in every saved run, with numeric `exit_s` and with `auto`; the boom is raised only if the curl leaves the tip below 0.3 m clearance | end clearance 0.63-0.68 m | 3353bfe, 493b94c; `runs/j1-*` result files | preliminary |
 | Flow-bounded `--exit-s auto` bounds planned motion only | planned 290 L/min, about 2.5 s | 493b94c; MC 20 Dec | preliminary |
 | Bumpless handover, gravel: overshoot | 42.4 % to 6.0 % (703.5 to 523.6 L/min, still above cap) | `runs/j1-handover-20261220`; code **uncommitted** in the main checkout | preliminary |
 | Bumpless handover, sand: overshoot with bumpless | 6.4 % (525.5 L/min); no step-mode result to compare | same folder (`sand_step.log` is empty) | preliminary |
