@@ -1,0 +1,302 @@
+"""J1 figures and table from existing j1_retime .jsonl results. Read-only: nothing is simulated.
+
+Every data subcommand takes the jsonl directories as arguments, so it can be rerun on frozen data:
+
+    python -m tools.j1_figures table3x3 RUN_DIR [RUN_DIR ...] [--out DIR]
+    python -m tools.j1_figures flowcap RUN_DIR [...]
+    python -m tools.j1_figures veps RUN_DIR [...] [--soil gravel]
+    python -m tools.j1_figures residual
+    python -m tools.j1_figures actuator_share RUN_DIR [...]
+
+Default output: figures/j1_prelim/ (preliminary data: do not commit these files).
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+from tools.j1_energy_report import (  # noqa: E402
+    FLAG_RESIDUAL,
+    load_records,
+    soil_from_stem,
+    summarize,
+)
+
+COLUMN_IN = 3.5  # IEEE single-column width
+CAP_LPM = 494.0  # DX300LCA pooled pump cap, 2 x 247 L/min (dx300sim/j1_hydraulics.py)
+COLORS = ["#33658a", "#00876c", "#c44f00", "#743885"]
+MARKERS = ["o", "s", "^", "D"]
+ACTUATORS = ["boom", "arm", "bucket", "swing"]
+
+# Sampling study, residual_J [J] by fine_s [ms]. Measured values, copied from
+# docs/j1/residual_quadrature_note.md (commit 453997b): factor 1.0, cartesian, code 60b07ca.
+# "reference" is retime_config clay (parts 1, no share, no fill stop).
+RESIDUAL_J = {
+    "gravel": {2.5: -73.70, 0.5: -23.26, 0.25: -10.31, 0.125: -3.54},
+    "reference": {2.5: -22.33, 0.5: -1.44},
+    "sand": {2.5: -126.79, 0.5: -18.02},
+}
+
+
+def read_dirs(dirs):
+    """Yield (soil, record) from every *.jsonl in the given directories (or files)."""
+    for d in map(Path, dirs):
+        files = sorted(d.glob("*.jsonl")) if d.is_dir() else [d]
+        if not files or not all(f.exists() for f in files):
+            raise SystemExit(f"no .jsonl files in {d}")
+        for f in files:
+            for rec in load_records(f):
+                yield rec.get("soil") or soil_from_stem(f.stem), rec
+
+
+def load_cells(dirs):
+    """{(soil, factor): record}. Identical duplicates merge; differing results are an error."""
+    cells = {}
+    for soil, rec in read_dirs(dirs):
+        key = (soil, rec.get("factor"))
+        old = cells.get(key)
+        if old is None or "error" in old:
+            cells[key] = rec
+        elif "error" not in rec:
+            for name in ("gross_kJ", "payload_kg", "cycle_s"):
+                if abs(rec[name] - old[name]) > 1e-6 * abs(old[name]):
+                    raise SystemExit(f"conflict for soil={key[0]} factor={key[1]}: {name} differs")
+    if not cells:
+        raise SystemExit("no records")
+    return cells
+
+
+def _axes_of(cells):
+    return sorted({s for s, _ in cells}), sorted({f for _, f in cells})
+
+
+def _num(value, digits):
+    return "--" if value is None else rf"\num{{{value:.{digits}f}}}"
+
+
+def table3x3(cells, path):
+    soils, factors = _axes_of(cells)
+    lines = [
+        r"% preliminary unless built from frozen data; needs booktabs, siunitx",
+        r"% dagger: payload target not reached; ddagger: |residual| > 0.1 % of gross work",
+        r"\footnotesize",
+        r"\setlength{\tabcolsep}{3pt}",
+        r"\begin{tabular}{l r r r r r r l}",
+        r"\toprule",
+        r"Soil & Factor & $m$ [\si{\kilogram}] & $t_\text{cyc}$ [\si{\second}] & "
+        r"$W$ [\si{\kilo\joule}] & $W/m$ [\si{\kilo\joule\per\tonne}] & "
+        r"Over. [\si{\percent}] & Feas. \\",
+        r"\midrule",
+    ]
+    for soil in soils:
+        for factor in factors:
+            rec = cells.get((soil, factor))
+            values = ["--"] * 6
+            if rec is not None and "error" in rec:
+                values[-1] = "error"
+            elif rec is not None:
+                row = summarize(rec, soil=soil, source="")
+                marks = r"$^{\dagger}$" if rec.get("target_reached") is False else ""
+                flag = r"$^{\ddagger}$" if FLAG_RESIDUAL in row["flags"] else ""
+                feasible = rec.get("feasible")
+                values = [
+                    _num(row["payload_kg"], 1) + marks,
+                    _num(row["cycle_s"], 2),
+                    _num(row["kJ_per_cycle"], 1) + flag,
+                    _num(row["kJ_per_tonne"], 1),
+                    _num(row["max_overshoot_pct"], 1),
+                    "--" if feasible is None else ("yes" if feasible else "no"),
+                ]
+            lines.append(" & ".join([soil, _num(factor, 2), *values]) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines))
+
+
+def _style():
+    plt.rcParams.update(
+        {
+            "font.size": 8,
+            "pdf.fonttype": 42,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.edgecolor": "#58626c",
+        }
+    )
+
+
+def _grid(ax):
+    ax.grid(axis="y", lw=0.45, color="#dfe4e9")
+    ax.set_axisbelow(True)
+
+
+def _save(fig, path):
+    fig.savefig(path, metadata={"CreationDate": None})
+    plt.close(fig)
+
+
+def _bars(ax, groups, series):
+    """Grouped bars. series: [(label, values aligned with groups, None = no bar)]."""
+    width = 0.8 / len(series)
+    for i, (label, values) in enumerate(series):
+        pos = [g + (i - (len(series) - 1) / 2) * width for g in range(len(groups))]
+        ax.bar(pos, [v or 0 for v in values], width, color=COLORS[i % len(COLORS)], label=label)
+    ax.set_xticks(range(len(groups)), [g.replace("_", "\n") for g in groups])
+    _grid(ax)
+
+
+def flowcap(cells, path, cap=CAP_LPM):
+    """One panel per soil: peak pump demand per segment, one bar per retiming factor."""
+    good = {k: r for k, r in cells.items() if "error" not in r}
+    if not good:
+        raise SystemExit("no successful records")
+    soils, factors = _axes_of(good)
+    segments = list(dict.fromkeys(s for r in good.values() for s in r["segments"]))
+    _style()
+    fig, axs = plt.subplots(
+        len(soils), 1, figsize=(COLUMN_IN, 0.4 + 1.35 * len(soils)), sharex=True, squeeze=False
+    )
+    for ax, soil in zip(axs.flat, soils, strict=True):
+        series = []
+        for factor in factors:
+            segs = good.get((soil, factor), {}).get("segments", {})
+            peaks = [segs.get(s, {}).get("peak_lpm") for s in segments]
+            series.append((f"factor {factor:g}", peaks))
+        _bars(ax, segments, series)
+        ax.axhline(cap, color="#303840", ls="--", lw=0.8, label=f"cap {cap:g} L/min")
+        ax.set_title(soil, loc="left", fontsize=8.5)
+        ax.set_ylabel("Peak demand (L/min)")
+    handles, labels = axs.flat[0].get_legend_handles_labels()
+    fig.legend(handles, labels, ncol=2, loc="upper center", frameon=False)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.4 / fig.get_figheight()))
+    _save(fig, path)
+
+
+def veps_series(dirs, soil):
+    """{parts: [(v_eps, post_stop_soil_kJ)]} at the loosest rtol present (the sweep tolerance)."""
+    rows = [
+        r for s, r in read_dirs(dirs)
+        if s == soil and "error" not in r and r.get("post_stop_veps") is not None
+    ]
+    if not rows:
+        raise SystemExit(f"no post-stop v_eps records for soil={soil}")
+    rtol = max(r.get("rtol") or 0 for r in rows)
+    series = {}
+    for r in rows:
+        if (r.get("rtol") or 0) == rtol:
+            series.setdefault(r["contact_parts"], set()).add(
+                (r["post_stop_veps"], r["post_stop_soil_kJ"])
+            )
+    return {parts: sorted(points) for parts, points in sorted(series.items())}
+
+
+def veps(series, path):
+    _style()
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 2.3))
+    for (parts, points), color, marker in zip(series.items(), COLORS, MARKERS, strict=False):
+        x, y = zip(*points, strict=True)
+        ax.semilogx(x, y, "-", color=color, marker=marker, mfc="white", ms=4, lw=1.1,
+                    label=f"parts {parts}")
+    ax.set_xlabel(r"Regularisation speed $v_\epsilon$ (m/s)")
+    ax.set_ylabel("Post-stop soil work (kJ)")
+    ax.margins(y=0.2)
+    _grid(ax)
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    _save(fig, path)
+
+
+def residual(path):
+    _style()
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 2.5))
+    for (name, data), color, marker in zip(RESIDUAL_J.items(), COLORS, MARKERS, strict=False):
+        x = sorted(data)
+        ax.loglog(x, [abs(data[v]) for v in x], "-", color=color, marker=marker, mfc="white",
+                  ms=4, lw=1.1, label=name)
+    x = [0.125, 2.5]
+    ax.loglog(x, [3.54 * v / x[0] for v in x], ":", color="#303840", lw=0.9, label="first order")
+    ax.set_xticks([0.125, 0.25, 0.5, 2.5], ["0.125", "0.25", "0.5", "2.5"])
+    ax.minorticks_off()
+    ax.set_xlabel("Output sampling step (ms)")
+    ax.set_ylabel("|Energy residual| (J)")
+    _grid(ax)
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    _save(fig, path)
+
+
+def missing_actuator_keys(cells):
+    good = [r for r in cells.values() if "error" not in r]
+    return [
+        f"actuator_work_kJ.{a}"
+        for a in ACTUATORS
+        if not good or any(a not in (r.get("actuator_work_kJ") or {}) for r in good)
+    ]
+
+
+def actuator_share(cells, path):
+    """Stacked share of hydraulic work per actuator, one bar per soil and factor."""
+    good = sorted((k, r) for k, r in cells.items() if "error" not in r)
+    _style()
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, 2.6))
+    bottom = [0.0] * len(good)
+    for actuator, color in zip(ACTUATORS, COLORS, strict=True):
+        share = [
+            100 * r["actuator_work_kJ"][actuator] / sum(r["actuator_work_kJ"][a] for a in ACTUATORS)
+            for _, r in good
+        ]
+        ax.bar(range(len(good)), share, bottom=bottom, color=color, label=actuator)
+        bottom = [b + s for b, s in zip(bottom, share, strict=True)]
+    ax.set_xticks(range(len(good)), [f"{s} {f:g}" for (s, f), _ in good], rotation=60, ha="right")
+    ax.set_ylabel("Share of hydraulic work (%)")
+    ax.legend(ncol=4, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0))
+    fig.tight_layout()
+    _save(fig, path)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("table3x3", "flowcap", "veps", "residual", "actuator_share"):
+        p = sub.add_parser(name)
+        p.add_argument("--out", type=Path, default=Path("figures/j1_prelim"))
+        if name != "residual":
+            p.add_argument("dirs", nargs="+", type=Path, help="directories of j1_retime .jsonl")
+        if name == "veps":
+            p.add_argument("--soil", default="gravel")
+        if name == "flowcap":
+            p.add_argument("--cap", type=float, default=CAP_LPM, help="pump cap, L/min")
+    args = parser.parse_args(argv)
+    path = args.out / (args.cmd + (".tex" if args.cmd == "table3x3" else ".pdf"))
+
+    if args.cmd == "veps":
+        series = veps_series(args.dirs, args.soil)
+    elif args.cmd != "residual":
+        cells = load_cells(args.dirs)
+    if args.cmd == "actuator_share" and (missing := missing_actuator_keys(cells)):
+        print(f"skipped actuator_share, missing keys: {', '.join(missing)}", file=sys.stderr)
+        return 0
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.cmd == "table3x3":
+        table3x3(cells, path)
+    elif args.cmd == "flowcap":
+        flowcap(cells, path, args.cap)
+    elif args.cmd == "veps":
+        veps(series, path)
+    elif args.cmd == "residual":
+        residual(path)
+    else:
+        actuator_share(cells, path)
+    print(f"wrote {path}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

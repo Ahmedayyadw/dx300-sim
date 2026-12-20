@@ -1,0 +1,114 @@
+"""Tests for tools/j1_figures.py. Tiny synthetic jsonl records, no simulation."""
+
+import json
+
+import pytest
+
+from tools import j1_figures as F
+
+
+def _rec(soil="clay", factor=1.0, **over):
+    rec = {
+        "soil": soil,
+        "factor": factor,
+        "mode": "dig",
+        "contact_parts": 4,
+        "cycle_s": 17.85,
+        "payload_kg": 640.0,
+        "gross_kJ": 320.0,
+        "residual_J": -20.0,
+        "feasible": False,
+        "strict_feasible": False,
+        "target_reached": True,
+        "share": {"max_overshoot_pct": 40.84},
+        "segments": {"dig": {"peak_lpm": 500.0}, "curl_exit": {"peak_lpm": 700.0}},
+    }
+    rec.update(over)
+    return rec
+
+
+def _dir(tmp_path, records, name="in", file="a.jsonl"):
+    d = tmp_path / name
+    d.mkdir(exist_ok=True)
+    (d / file).write_text("".join(json.dumps(r) + "\n" for r in records))
+    return d
+
+
+def _is_pdf(path):
+    return path.read_bytes().startswith(b"%PDF")
+
+
+def test_table3x3_values_and_missing_cell(tmp_path):
+    d = _dir(tmp_path, [_rec(), _rec("sand", 1.35, feasible=True, target_reached=False)])
+    assert F.main(["table3x3", str(d), "--out", str(tmp_path / "out")]) == 0
+    tex = (tmp_path / "out" / "table3x3.tex").read_text()
+    body = [ln for ln in tex.splitlines() if ln.startswith(("clay &", "sand &"))]
+    # 500 kJ/t = 320 kJ / 0.640 t
+    assert len(body) == 4  # 2 soils x 2 factors, missing cells kept
+    cells = body[0]
+    for number in ("640.0", "17.85", "320.0", "500.0", "40.8"):
+        assert rf"\num{{{number}}}" in cells
+    assert "no" in cells  
+    assert body[1].count("--") == 6
+    assert r"$^{\dagger}$" in body[3] and "yes" in body[3]
+
+
+def test_identical_duplicates_merge_but_conflicts_raise(tmp_path):
+    a = _dir(tmp_path, [_rec()], "a")
+    b = _dir(tmp_path, [_rec(wall_s=5.0)], "b")
+    assert len(F.load_cells([a, b])) == 1
+    c = _dir(tmp_path, [_rec(gross_kJ=321.0)], "c")
+    with pytest.raises(SystemExit, match="conflict"):
+        F.load_cells([a, c])
+
+
+def test_error_row_never_replaces_a_good_row(tmp_path):
+    bad = {"soil": "clay", "factor": 1.0, "error": "boom"}
+    for order in ([bad, _rec()], [_rec(), bad]):
+        d = _dir(tmp_path, order)
+        assert F.load_cells([d])[("clay", 1.0)]["gross_kJ"] == 320.0
+
+
+def test_flowcap(tmp_path):
+    d = _dir(tmp_path, [_rec(), _rec("sand", 1.6)])
+    assert F.main(["flowcap", str(d), "--out", str(tmp_path / "out")]) == 0
+    assert _is_pdf(tmp_path / "out" / "flowcap.pdf")
+
+
+def _veps(parts, veps, kj, **over):
+    return _rec("gravel", contact_parts=parts, post_stop_veps=veps, post_stop_soil_kJ=kj,
+                rtol=1e-6, **over)
+
+
+def test_veps_series_skip_ref_error_and_tight_rtol(tmp_path):
+    recs = [_veps(1, 0.1, -21.3), _veps(1, 0.01, -21.4), _veps(4, 0.05, -21.0),
+            _veps(4, 0.05, -99.0) | {"rtol": 5e-7},
+            _rec("gravel"),  # ref run: no post_stop_veps
+            {"soil": "gravel", "contact_parts": 1, "error": "step size"}]
+    d = _dir(tmp_path, recs)
+    series = F.veps_series([d], soil="gravel")
+    assert series == {1: [(0.01, -21.4), (0.1, -21.3)], 4: [(0.05, -21.0)]}
+    assert F.main(["veps", str(d), "--out", str(tmp_path / "out")]) == 0
+    assert _is_pdf(tmp_path / "out" / "veps.pdf")
+
+
+def test_residual(tmp_path):
+    assert F.main(["residual", "--out", str(tmp_path)]) == 0
+    assert _is_pdf(tmp_path / "residual.pdf")
+    assert F.RESIDUAL_J["gravel"][0.125] == -3.54
+
+
+def test_actuator_share_lists_missing_keys_and_skips(tmp_path, capsys):
+    d = _dir(tmp_path, [_rec()])
+    assert F.main(["actuator_share", str(d), "--out", str(tmp_path / "out")]) == 0
+    err = capsys.readouterr().err
+    for key in ("boom", "arm", "bucket", "swing"):
+        assert f"actuator_work_kJ.{key}" in err
+    assert not (tmp_path / "out" / "actuator_share.pdf").exists()
+
+
+def test_actuator_share_plots_when_keys_exist(tmp_path):
+    work = {"boom": 30.0, "arm": 20.0, "bucket": 10.0, "swing": 40.0}
+    d = _dir(tmp_path, [_rec(actuator_work_kJ=work)])
+    assert F.main(["actuator_share", str(d), "--out", str(tmp_path / "out")]) == 0
+    assert _is_pdf(tmp_path / "out" / "actuator_share.pdf")
