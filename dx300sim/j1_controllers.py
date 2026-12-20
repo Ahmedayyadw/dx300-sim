@@ -1,6 +1,9 @@
 """J1 per-joint PD, LQR and ADRC on swing, boom, arm and bucket, for tools/j1_retime.simulate_cycle.
 
-Each controller commands the four actuator torques outside the dig, held for one control period:
+Each controller commands the swing, boom and arm actuator torques outside the dig, held for one
+control period. The bucket stays on the common actuator loop (under direct torque it left its
+cylinder stroke with the payload).
+
     tau_j = J_j a_j + G_j(q)
 G is the gravity torque with the EMPTY bucket (no payload feedforward, no estimator), J_j the frozen
 inertia of joint j. The dig keeps the common actuator loop, so every controller reaches the fill
@@ -26,6 +29,7 @@ from dx300sim import flex8dof_dyn as fd
 JOINTS = ("swing", "boom", "arm", "bucket")
 LAWS = ("pd", "lqr", "adrc")
 CONFIG = "configs/j1_controllers.yaml"
+DRIVEN = [0, 1, 2]  # swing, boom, arm; the bucket keeps the common actuator loop
 PD_ZETA = 0.85
 ADRC_ZETA = 1.0
 WO_RATIO = 4.0
@@ -93,7 +97,7 @@ class Controller:
         self._final = np.zeros(4)
 
     def step(self, x, q_ref, qd_ref):
-        """Actuator torques for the next control period (None for the baseline)."""
+        """Actuator torques for the next period (None for the baseline); only DRIVEN are applied."""
         if self.kind == "baseline":
             return None
         q, qd = x[:4], x[4:8]

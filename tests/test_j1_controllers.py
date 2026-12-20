@@ -6,6 +6,7 @@ from omegaconf import OmegaConf
 from scipy.linalg import solve_continuous_are
 from threadpoolctl import threadpool_limits
 
+from dx300sim import flex8dof as F
 from dx300sim import flex8dof_cycle as Y
 from dx300sim import j1_controllers as J
 from dx300sim.j1_cycle_env import CycleEnv
@@ -172,3 +173,26 @@ def test_gain_selection_takes_best_common_rung_then_raises_joints_cumulatively()
         rows[(1, 2, 2, 2), law] = screen_row(completed=law != "adrc")  # boom breaks the set
         rows[(2, 1, 2, 2), law] = screen_row(error=(4.0, 4.0, 2.0, 1.0))  # swing gains nothing
     assert T.raised(rows, 1) == (1, 1, 2, 2)
+
+
+@pytest.mark.parametrize("kind", J.LAWS)
+def test_bucket_stays_on_the_common_actuator_loop(kind):
+    env = CycleEnv(retime_config())
+    controller = make(kind)
+    real, gaps = controller.observe, []
+
+    def spy(segment, grid, states, p, ref):
+        for s, y in zip(grid, states, strict=True):
+            lo, hi = F.relief_limits(y[:4], p)
+            common = np.clip(env.pd.actuator_loop(s, y, env.base, ref), lo, hi)
+            gaps.append(np.abs(F.actuator_torque(s, y, p) - common))
+        real(segment, grid, states, p, ref)
+
+    controller.observe = spy
+    with threadpool_limits(limits=1):
+        simulate_cycle(
+            retime_config(), free_space_reference(), cartesian=True, controller=controller
+        )
+    gap = np.max(gaps, axis=0)
+    assert gap[3] < 1e-6  # bucket: the common loop
+    assert np.all(gap[:3] > 1.0)  # swing, boom, arm: the controller

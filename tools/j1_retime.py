@@ -23,6 +23,7 @@ from dx300sim import flex8dof as F
 from dx300sim import flex8dof_ctrl as C
 from dx300sim import flex8dof_cycle as Y
 from dx300sim import flex8dof_pins as P
+from dx300sim import j1_controllers as J1C
 from dx300sim.j1_cycle_env import CycleEnv
 from dx300sim import j1_hydraulics as H
 from dx300sim.j1_hydraulics import PROVISIONAL_CONFLUENCE, pump_demand
@@ -425,8 +426,8 @@ def simulate_cycle(
 ):
     """Run full closed-loop cycle on `ref` and return summary metrics (plus optional trace).
 
-    controller: None keeps the built-in law. A dx300sim.j1_controllers.Controller commands all four
-    actuators outside the dig (the dig stays common) and records the response.
+    controller: None keeps the built-in law. A dx300sim.j1_controllers.Controller commands swing, boom
+    and arm outside the dig (dig and bucket stay common) and records the response.
 
     soil_after_stop: False keeps the original behaviour (no soil force after a fill stop). True applies
     soil contact on non-dig segments while the tip is below the soil surface, with the collected mass frozen;
@@ -535,7 +536,9 @@ def simulate_cycle(
 
     bumpless = handover == "bumpless"
     switches = []
-    last_dig = last_u = blend = None  # previous step law and final boom torque; active blend
+    last_stiff = last_u = blend = None  # previous step law and final torques; active blend
+    external = controller is not None and controller.kind != "baseline"
+    blend_idx = list(J1C.DRIVEN) if external else [1]  # joints whose law switches at the dig end
 
     def stop_dig(t_stop):
         nonlocal fill_stop_s, exit_info, n_ctrl
@@ -594,21 +597,24 @@ def simulate_cycle(
         held = None if dig or controller is None else controller.step(x, qr, vr)
 
         def command(t, y, pp):
-            if held is not None:
-                return held.copy()
             tau = env.pd.actuator_loop(t, y, env.base, ref)
-            if not dig:
+            if not dig and not external:
                 tau[1] = base_u
+            if held is not None:
+                tau[J1C.DRIVEN] = held[J1C.DRIVEN]
             if blend is not None:
-                a = min(max((t - blend[0]) / handover_s, 0.0), 1.0)
-                tau[1] = blend[1] + a * (tau[1] - blend[1])
+                w = min(max((t - blend[0]) / handover_s, 0.0), 1.0)
+                tau[blend_idx] = blend[1] + w * (tau[blend_idx] - blend[1])
             return tau
 
         def record_switch(t_sw, segment, from_u):
             to_u = float(command(t_sw, x, p)[1])  # the new law alone: call with blend = None
-            switches.append(dict(t_s=float(t_sw), segment=segment, from_Nm=float(from_u), to_Nm=to_u))
+            from_boom = float(from_u[blend_idx.index(1)])
+            switches.append(dict(t_s=float(t_sw), segment=segment, from_Nm=from_boom, to_Nm=to_u))
 
-        if bumpless and last_dig is not None and dig != last_dig:
+        # stiff: the dig law is still commanding (an external controller takes over at a control tick)
+        stiff = dig or (external and held is None)
+        if bumpless and last_stiff is not None and stiff != last_stiff:
             blend = None
             record_switch(t_ctrl, name, last_u)
             blend = (t_ctrl, last_u)
@@ -794,13 +800,13 @@ def simulate_cycle(
                 and t1 < seg["t_end"] - 1e-12
             ):
                 # torque of the dig law just before the stop, for a bumpless switch inside this step
-                u_dig = float(command(t1 - 1e-9, x, p)[1]) if bumpless else None
+                u_dig = command(t1 - 1e-9, x, p)[blend_idx].copy() if bumpless else None
                 stop_dig(t1)
                 if sub + 1 < parts:  # rest of this control step runs on the segment after the dig
                     seg = ref.segment_at(t1 + 1e-9)
                     name, dig = seg["name"], False
                     base_u = env.pd.boom(x, *ref(t1), env.base)
-                    if bumpless:
+                    if bumpless and not external:
                         blend = None
                         record_switch(t1, name, u_dig)
                         blend = (t1, u_dig)
@@ -808,7 +814,8 @@ def simulate_cycle(
             break
         if bumpless:
             # before any stop_segment edit of ref: torque of this step's law at its end
-            last_dig, last_u = dig, float(command((k + 1) * dt - 1e-9, x, p)[1])
+            last_stiff = dig or (external and held is None)
+            last_u = command((k + 1) * dt - 1e-9, x, p)[blend_idx].copy()
         if (
             not predictive
             and target_payload_kg is not None
