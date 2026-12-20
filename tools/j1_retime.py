@@ -132,6 +132,42 @@ def curl_exit_pose(q_stop, z_surf, clearance_m, p):
     raise ValueError("Boom cannot raise the tip to the clearance height")
 
 
+def reference_peak_lpm(q0, d, vmax, amax, T, p, samples=401):
+    """Peak total pump flow [L/min] of the reference rest-to-rest move q0 -> q0 + d lasting T.
+
+    Reference kinematics only: no servo lag, spring deflection or controller transients."""
+    zero = np.zeros(4)
+    peak = 0.0
+    for tau in np.linspace(0.0, T, samples):
+        pos, vel = np.zeros(4), np.zeros(4)
+        for j in range(4):
+            pos[j], vel[j] = Y._trap(tau, d[j], vmax[j], amax[j], T)
+        peak = max(peak, pump_demand(q0 + pos, vel, zero, p, 1900.0)["total_lpm"])  # rpm-free
+    return float(peak)
+
+
+def auto_exit_s(q0, d, vmax, amax, p, limit_lpm):
+    """Shortest duration with reference pump flow <= limit_lpm. Returns (T [s], peak [L/min])."""
+    lo = max(Y._duration(abs(d[j]), vmax[j], amax[j]) for j in range(4))
+    if lo <= 0:
+        raise ValueError("Exit move has no distance")
+
+    def peak(T):
+        return reference_peak_lpm(q0, d, vmax, amax, T, p)
+
+    if peak(lo) <= limit_lpm:
+        return float(lo), peak(lo)
+    hi = 2.0 * lo
+    while peak(hi) > limit_lpm:
+        hi *= 2.0
+        if hi > 1e3:
+            raise ValueError("No exit duration meets the flow limit")
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (lo, mid) if peak(mid) <= limit_lpm else (mid, hi)
+    return float(hi), peak(hi)
+
+
 class RetimedReference:
     """Stretch selected segments of a Reference while keeping waypoint poses exact.
 
@@ -186,7 +222,7 @@ class RetimedReference:
             pos[j], vel[j] = Y._trap(tau, s["d"][j], s["vmax"][j], s["amax"][j], s["T"])
         return s["q0"] + pos, vel
 
-    def stop_segment(self, t_stop, q_stop, ramp_s=None, exit_to=None, exit_s=None):
+    def stop_segment(self, t_stop, q_stop, ramp_s=None, exit_to=None, exit_s=None, exit_flow=None):
         """End the dig at t_stop and continue from the reached state q_stop.
 
         Without ramp_s the next segment starts rest-to-rest at q_stop. With ramp_s a deceleration
@@ -196,7 +232,7 @@ class RetimedReference:
 
         exit_to with exit_s inserts a rest-to-rest "curl_exit" segment (same trapezoid as the other
         segments, duration max(exit_s, fastest move time)) after the ramp, ending at exit_to. The next segment starts from
-        exit_to."""
+        exit_to. exit_s="auto" with exit_flow=(p, limit_lpm) uses auto_exit_s for the duration."""
         i = next(j for j, s in enumerate(self.segments) if s["t_start"] <= t_stop < s["t_end"] - 1e-12)
         cur = self.segments[i]
         if i + 1 == len(self.segments):
@@ -233,13 +269,19 @@ class RetimedReference:
             nxt = self.segments[i + 2]
         pos = i + 2 if ramp is not None else i + 1
         if exit_to is not None:
-            if exit_s is None or not np.isfinite(exit_s) or exit_s <= 0:
-                raise ValueError("exit_s must be positive and finite")
+            auto = isinstance(exit_s, str)
+            if (auto and (exit_s != "auto" or exit_flow is None)) or (
+                not auto and (exit_s is None or not np.isfinite(exit_s) or exit_s <= 0)
+            ):
+                raise ValueError("exit_s must be positive and finite, or 'auto' with exit_flow")
             exit_to = np.asarray(exit_to, float).copy()
             d_e = exit_to - q_next0
             need = max(Y._duration(abs(d_e[j]), nxt["vmax"][j], nxt["amax"][j]) for j in range(4))
             # The requested exit_s is a floor: the boom/bucket reference limits cannot make the move faster.
-            t_exit = max(float(exit_s), need)
+            if auto:
+                t_exit, ref_peak = auto_exit_s(q_next0, d_e, nxt["vmax"], nxt["amax"], *exit_flow)
+            else:
+                t_exit = max(float(exit_s), need)
             ex = dict(
                 index=nxt["index"],
                 name="curl_exit",
@@ -254,6 +296,8 @@ class RetimedReference:
                 vmax=nxt["vmax"],
                 amax=nxt["amax"],
             )
+            if auto:
+                ex["ref_peak_lpm"] = ref_peak
             self.segments.insert(pos, ex)
             t = ex["t_end"]
             q_next0 = exit_to.copy()
@@ -364,6 +408,7 @@ def simulate_cycle(
     exit_phase="none",
     exit_s=1.0,
     exit_clearance_m=0.3,
+    exit_margin=0.02,
     post_stop_mode="zoh",
     post_stop_veps=0.05,
 ):
@@ -375,6 +420,9 @@ def simulate_cycle(
     exit_phase: "none" keeps the fill stop as the end of the dig. "curl" inserts a "curl_exit" segment after
     the fill stop (and after any stop ramp): bucket to the reachable curl limit, boom raised until the tip is
     exit_clearance_m above the soil surface, over exit_s seconds. Needs target_payload_kg.
+    exit_s="auto": shortest curl_exit with reference pump flow <= cap * (1 - exit_margin);
+    adds exit_ref_peak_lpm and exit_flow_limit_lpm. Bounds the planned motion only, not closed-loop
+    transients such as the boom torque handover at the fill stop.
     diagnose_strict: False leaves the summary unchanged. True adds `strict_diag` (binding limit,
     requested vs cap, per-actuator demand/served/pressure proxy, tip and soil contact state) on failure.
 
@@ -390,6 +438,8 @@ def simulate_cycle(
         raise ValueError("post_stop_veps must be positive and finite")
     if exit_phase not in ("none", "curl"):
         raise ValueError(f"exit_phase must be 'none' or 'curl', got {exit_phase!r}")
+    if not 0.0 <= exit_margin < 1.0:
+        raise ValueError(f"exit_margin must be in [0, 1), got {exit_margin!r}")
     if exit_phase == "curl" and target_payload_kg is None:
         raise ValueError("exit_phase='curl' needs a fill stop: set target_payload_kg")
     env = CycleEnv(cfg)
@@ -653,6 +703,10 @@ def simulate_cycle(
             fill_stop_s = (k + 1) * dt
             post_soil["m_stop"] = float(soil.m_s)
             exit_to = None
+            exit_flow = None
+            if exit_phase == "curl" and exit_s == "auto":
+                cap = min((supply or {}).get("max_lpm", np.inf), limit_lpm)
+                exit_flow = (base, cap * (1.0 - exit_margin))
             if exit_phase == "curl":
                 if soil.z_surf is None:
                     raise ValueError("exit_phase='curl' needs a soil surface from the dig contact")
@@ -663,6 +717,7 @@ def simulate_cycle(
                 ramp_s=stop_ramp_s,
                 exit_to=exit_to,
                 exit_s=exit_s if exit_to is not None else None,
+                exit_flow=exit_flow,
             )
             if exit_to is not None:
                 ex = next(s for s in ref.segments if s["name"] == "curl_exit")
@@ -674,6 +729,8 @@ def simulate_cycle(
                     bucket_limit=float(bucket_limit),
                     z_surf=float(soil.z_surf),
                 )
+                if exit_flow is not None:
+                    exit_info.update(ref_peak=ex["ref_peak_lpm"], limit=float(exit_flow[1]))
             n_ctrl = round(ref.T / dt)
         qr_end, _ = ref((k + 1) * dt)
         boom_errs.append(float(qr_end[1] - x[1]))
@@ -710,7 +767,7 @@ def simulate_cycle(
         extra.update(
             exit_phase="curl",
             exit_applied=applied,
-            exit_s=float(exit_s),
+            exit_s=exit_s if exit_s == "auto" else float(exit_s),
             exit_s_effective=float(ei["T"]) if applied else None,
             curl_exit_peak_lpm=float(seg_peaks["curl_exit"]["peak_lpm"]) if applied else None,
             soil_exit_s=post_soil["exit_s"] if applied else None,
@@ -721,6 +778,11 @@ def simulate_cycle(
             curl_exit_end_tip_z_m=ei["end_tip_z"] if applied else None,
             curl_bucket_limit_deg=float(np.degrees(ei["bucket_limit"])) if applied else None,
         )
+        if exit_s == "auto":
+            extra.update(
+                exit_ref_peak_lpm=ei["ref_peak"] if applied else None,
+                exit_flow_limit_lpm=ei["limit"] if applied else None,
+            )
     if share:
         min_scale = float(min(v["min_scale"] for v in seg_share.values()))
         extra["share"] = dict(
@@ -821,7 +883,15 @@ def main():
         default="none",
         help="curl: after the fill stop, curl the bucket to its reachable limit and raise the tip before lift_swing",
     )
-    parser.add_argument("--exit-s", type=float, default=1.0, help="Duration of the curl_exit segment [s]")
+    parser.add_argument(
+        "--exit-s",
+        type=lambda v: v if v == "auto" else float(v),
+        default=1.0,
+        help="curl_exit duration [s], or auto: shortest with reference flow under the pump cap",
+    )
+    parser.add_argument(
+        "--exit-margin", type=float, default=0.02, help="Margin under the cap for --exit-s auto"
+    )
     parser.add_argument(
         "--post-stop-mode",
         choices=("zoh", "rhs"),
@@ -892,6 +962,7 @@ def main():
                 exit_phase=args.exit_phase,
                 exit_s=args.exit_s,
                 exit_clearance_m=args.exit_clearance_m,
+                exit_margin=args.exit_margin,
                 post_stop_mode=args.post_stop_mode,
                 post_stop_veps=args.post_stop_veps,
             )
