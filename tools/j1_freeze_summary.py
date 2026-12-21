@@ -2,17 +2,16 @@
 
 Usage: python -m tools.j1_freeze_summary RUN_DIR [--csv OUT.csv]
 
-Rules: kJ/t uses the MEASURED payload (gross kJ / payload t), never the target. A case that stops short of
-the target (target_reached False, predicted_reached True) is reported with its shortfall and stays an ok
-row. Only a crash, a strict failure or a missing result (timeout) is an error row. net_kJ is the signed
-hydraulic work, gross_kJ - negative_kJ.
+Use measured payload for kJ/t. An early predictive stop is still a completed cycle.
+Net work is gross minus negative work. Each expected case gets a row, including
+missing or invalid results, failed jobs and partial cycles.
 """
 
 import argparse
 import csv
 import json
+import math
 import re
-import sys
 from pathlib import Path
 
 ACTUATORS = ("boom", "arm", "bucket", "swing")
@@ -22,7 +21,9 @@ COLUMNS = (
     "cycle_s", "gross_kJ", "net_kJ", "kJ_per_t", "residual_J", "post_stop_soil_kJ", "max_overshoot_pct",
     "overshoot_segment", "error",
 )
-NAME = re.compile(r"^(?P<soil>[a-z]+)_f(?P<factor>[0-9.]+)$")
+SOILS = ("clay", "gravel", "sand")
+FACTORS = (1.0, 1.12, 1.35)
+LOG_FAILURE = re.compile(r"\bTIMEOUT\b|\bexit code\s+(?!0\b)-?\d+", re.IGNORECASE)
 
 
 def status(rec):
@@ -41,25 +42,28 @@ def error_text(rec, log_tail=""):
 
 
 def row(soil, factor, rec, log_tail=""):
-    rec = rec or {}
+    if status(rec) != "ok":
+        # A partial run may carry a planned duration and partial energy totals.
+        return dict.fromkeys(COLUMNS) | dict(
+            soil=soil, factor=factor, status=status(rec), error=error_text(rec, log_tail)
+        )
     segs = (rec.get("share") or {}).get("per_segment") or {}
     worst = min(segs, key=lambda n: segs[n]["min_scale"]) if segs else None
     if worst is not None and segs[worst]["min_scale"] >= 1.0:
         worst = None
     payload, gross = rec.get("payload_kg"), rec.get("gross_kJ")
     target = rec.get("target_payload_kg")
-    ok = status(rec or None) in ("ok", "strict_fail")
-    short = target - payload if ok and target is not None and payload is not None and payload < target else None
+    short = target - payload if target is not None and payload is not None and payload < target else None
     neg = rec.get("negative_kJ")
     values = dict(
-        soil=soil, factor=factor, status=status(rec or None), payload_kg=payload, target_kg=target,
+        soil=soil, factor=factor, status="ok", payload_kg=payload, target_kg=target,
         target_reached=rec.get("target_reached"), predicted_reached=rec.get("predicted_reached"),
         short_kg=short, cycle_s=rec.get("cycle_s"), gross_kJ=gross,
         net_kJ=None if gross is None or neg is None else gross - neg,
         kJ_per_t=gross / (payload / 1000.0) if gross is not None and payload else None,
         residual_J=rec.get("residual_J"), post_stop_soil_kJ=rec.get("post_stop_soil_kJ"),
         max_overshoot_pct=(rec.get("share") or {}).get("max_overshoot_pct"), overshoot_segment=worst,
-        error=error_text(rec or None, log_tail) if status(rec or None) != "ok" else None,
+        error=None,
     )
     return values
 
@@ -76,21 +80,45 @@ def shares(rec):
     return {a: 100.0 * work[a] / total for a in ACTUATORS} if total > 0 else {}
 
 
+def reject_constant(value):
+    raise ValueError(f"non-finite JSON value {value}")
+
+
+def read_case(folder, soil, factor):
+    stem = f"{soil}_f{factor}"
+    log = folder / f"{stem}.log"
+    out = folder / f"{stem}.jsonl"
+    if not log.is_file():
+        return None, f"missing {log.name}"
+    failure = next((ln for ln in log.read_text().splitlines() if LOG_FAILURE.search(ln)), "")
+    if not out.is_file():
+        return None, failure or f"missing {out.name}"
+    # Each job writes exactly one JSON object. Reject concatenated or partial results.
+    rec = json.loads(out.read_text(), parse_constant=reject_constant)
+    if not isinstance(rec, dict):
+        raise ValueError("expected a JSON object")
+    if status(rec) != "ok":
+        return rec, ""
+    if failure:
+        return {"error": failure}, ""
+    if rec.get("soil", soil) != soil or rec.get("factor", factor) != factor:
+        raise ValueError("case does not match filename")
+    if not all(math.isfinite(rec[key]) for key in ("cycle_s", "gross_kJ", "payload_kg")):
+        raise ValueError("non-finite cycle result")
+    return rec, ""
+
+
 def load(folder):
-    """[(soil, factor, record or None, log tail)] for every {soil}_f{factor}.log, sorted."""
+    """Account for the whole matrix, including jobs that never created a log."""
     cases = []
-    for log in sorted(Path(folder).glob("*.log")):
-        m = NAME.match(log.stem)
-        if not m:
-            continue
-        out = log.with_suffix(".jsonl")
-        rec = None
-        if out.exists():
-            lines = [ln for ln in out.read_text().splitlines() if ln.strip()]
-            rec = json.loads(lines[-1]) if lines else None
-        tail = (log.read_text().strip().splitlines() or [""])[-1][:90]
-        cases.append((m["soil"], float(m["factor"]), rec, tail))
-    return sorted(cases, key=lambda c: (c[0], c[1]))
+    for soil in SOILS:
+        for factor in FACTORS:
+            try:
+                rec, detail = read_case(Path(folder), soil, factor)
+            except (OSError, ValueError, TypeError, KeyError, OverflowError) as exc:
+                rec, detail = {"error": f"invalid result: {exc}"}, ""
+            cases.append((soil, factor, rec, detail))
+    return cases
 
 
 def fmt(name, value):
@@ -112,9 +140,22 @@ def table(headers, rows):
 
 
 def report(cases):
-    main_rows = [row(s, f, r, tail) for s, f, r, tail in cases]
+    main_rows, peaks, shared = [], [], []
+    for soil, factor, rec, detail in cases:
+        try:
+            result = row(soil, factor, rec, detail)
+            if result["status"] == "ok":
+                flows, work = segment_peaks(rec), shares(rec)
+                for name, value in result.items():
+                    fmt(name, value)
+                if not all(math.isfinite(v) for v in (*flows.values(), *work.values())):
+                    raise ValueError("non-finite segment flow or work share")
+                peaks.append((soil, factor, flows))
+                shared.append((soil, factor, work))
+        except (KeyError, TypeError, AttributeError, ValueError, OverflowError) as exc:
+            result = row(soil, factor, {"error": f"invalid metrics: {exc}"})
+        main_rows.append(result)
     parts = [table(COLUMNS, [[fmt(c, r[c]) for c in COLUMNS] for r in main_rows])]
-    peaks = [(s, f, segment_peaks(r)) for s, f, r, _ in cases if r and "error" not in r]
     if peaks:
         names = [n for n in SEGMENTS if any(n in p for _, _, p in peaks)]
         names += sorted({n for _, _, p in peaks for n in p} - set(names))
@@ -122,7 +163,6 @@ def report(cases):
             ["soil", "factor", *names],
             [[s, f"{f:g}", *(f"{p[n]:.1f}" if n in p else "-" for n in names)] for s, f, p in peaks],
         ))
-    shared = [(s, f, shares(r)) for s, f, r, _ in cases if r and "error" not in r]
     if shared:
         parts.append("Actuator share of positive hydraulic work [%]\n\n" + table(
             ["soil", "factor", *ACTUATORS],
@@ -137,9 +177,6 @@ def main(argv=None):
     parser.add_argument("--csv", type=Path, default=None)
     args = parser.parse_args(argv)
     cases = load(args.folder)
-    if not cases:
-        print(f"no {{soil}}_f{{factor}}.log files in {args.folder}", file=sys.stderr)
-        return 1
     text, rows = report(cases)
     print(text)
     if args.csv is not None:
@@ -147,7 +184,7 @@ def main(argv=None):
             writer = csv.DictWriter(fh, fieldnames=COLUMNS)
             writer.writeheader()
             writer.writerows({k: "" if v is None else v for k, v in r.items()} for r in rows)
-    return 0
+    return int(any(r["status"] != "ok" for r in rows))
 
 
 if __name__ == "__main__":
