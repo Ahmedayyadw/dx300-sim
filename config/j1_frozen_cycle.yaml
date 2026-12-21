@@ -1,0 +1,18 @@
+# DRAFT, not tagged. J1 frozen cycle record. Nothing loads this file; it documents the freeze2 runs.
+status: draft
+code_commit: 61e113380c846e507d653045fd214d50c8edb973  # HEAD the frozen cycle code was recorded at
+freeze_dir: runs/j1-freeze2-20261220  # local, gitignored; command in its run.sh
+factor: 1.12
+retime_segments: [dig, lift_swing]
+sensitivity_factors: [1.0, 1.35]  # not frozen; 1.0 exceeds the share overshoot limit
+soils: [clay, gravel, sand]
+# python -m tools.j1_retime --soil <soil> --factors 1.12 <flags>
+flags: >-
+  --mode dig --retime-segments dig lift_swing --parts 4 --cartesian --strict
+  --eff 0.85 --aux-kw 10 --supply-mode share --diagnose-strict --target-payload-kg 620
+  --fill-stop predictive --soil-after-stop --post-stop-mode rhs --exit-phase curl
+  --exit-s auto --handover bumpless
+energy_supply_mode: share  # flow_prop is timing/feasibility only
+j1_verify:  # python -m tools.j1_verify
+  drive_kJ: 432.6553403803
+  payload_kg: 629.4685989890
