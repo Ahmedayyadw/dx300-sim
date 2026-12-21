@@ -118,8 +118,8 @@ def write_csv(rows, path):
 def write_markdown(rows, path):
     lines = ["| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     for row in rows:
-        cells = ("" if row[k] is None else f"{row[k]:.6g}" if isinstance(row[k], float) else str(row[k])
-                 for k in COLUMNS)
+        values = (row[k] for k in COLUMNS)
+        cells = ("" if v is None else f"{v:.6g}" if isinstance(v, float) else str(v) for v in values)
         lines.append("| " + " | ".join(cells) + " |")
     Path(path).write_text("\n".join(lines) + "\n")
 
