@@ -119,7 +119,9 @@ def write_markdown(rows, path):
     lines = ["| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     for row in rows:
         values = (row[k] for k in COLUMNS)
-        cells = ("" if v is None else f"{v:.6g}" if isinstance(v, float) else f"{v}" for v in values)
+        cells = (
+            "" if v is None else f"{v:.6g}" if isinstance(v, float) else f"{v}" for v in values
+        )
         lines.append("| " + " | ".join(cells) + " |")
     Path(path).write_text("\n".join(lines) + "\n")
 
