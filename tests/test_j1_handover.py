@@ -90,3 +90,44 @@ def test_bumpless_run_completes_and_reports_the_switch():
 def test_bad_handover_arguments_are_rejected(kw):
     with pytest.raises(ValueError, match="handover"):
         _case(**kw)
+
+
+@pytest.mark.parametrize("external", [False, True])
+def test_bumpless_raw_commands_at_predictive_stop(monkeypatch, external):
+    """Compare both sides at the identical state before relief and supply clipping."""
+    cfg = R.retime_config()
+    env = R.CycleEnv(cfg)
+    ref = R.RetimedReference(env.ref, factor=1.35, segments=("dig", "lift_swing"))
+    ctrl = R.J1C.Controller("pd", R.J1C.load_gains(), env.base, env.dt) if external else None
+    boundary = {}
+    stop = R.RetimedReference.stop_segment
+    power = R.F.drive_power
+
+    def remember_stop(self, t_stop, *args, **kwargs):
+        boundary["time"] = t_stop
+        return stop(self, t_stop, *args, **kwargs)
+
+    def observe(t, x, p):
+        raw = p["tau_fn"](t, x, p)
+        if "time" in boundary:
+            assert t == boundary["time"] == boundary["before_t"]
+            assert abs(t / env.dt - round(t / env.dt)) > 0.1
+            np.testing.assert_array_equal(x, boundary["state"])
+            np.testing.assert_allclose(raw, boundary["raw"], atol=1e-6, rtol=0)
+            raise _Stop
+        boundary.update(before_t=t, state=x.copy(), raw=raw.copy())
+        return power(t, x, p)
+
+    monkeypatch.setattr(R.RetimedReference, "stop_segment", remember_stop)
+    monkeypatch.setattr(R.F, "drive_power", observe)
+    with pytest.raises(_Stop):
+        R.simulate_cycle(
+            cfg,
+            ref,
+            cartesian=True,
+            contact_parts=4,
+            target_payload_kg=300.0,
+            fill_stop="predictive",
+            handover="bumpless",
+            controller=ctrl,
+        )

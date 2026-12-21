@@ -449,7 +449,7 @@ def simulate_cycle(
     adds exit_ref_peak_lpm and exit_flow_limit_lpm. Bounds the planned motion only, not closed-loop
     transients such as the boom torque handover at the fill stop.
     handover: the boom runs the stiff actuator loop in the dig and the sampled PD elsewhere. "step" switches
-    at once (original behaviour). "bumpless" starts the new law from the torque commanded before the
+    at once (original behaviour). "bumpless" starts all joints from their commands before the
     switch and blends linearly to the new law over handover_s seconds; adds handover_switches.
     diagnose_strict: False leaves the summary unchanged. True adds `strict_diag` (binding limit,
     requested vs cap, per-actuator demand/served/pressure proxy, tip and soil contact state) on failure.
@@ -551,7 +551,7 @@ def simulate_cycle(
     switches = []
     last_stiff = last_u = blend = None  # previous step law and final torques; active blend
     external = controller is not None and controller.kind != "baseline"
-    blend_idx = list(J1C.DRIVEN) if external else [1]  # joints whose law switches at the dig end
+    blend_idx = list(range(4))  # stop_segment resets the reference of every joint
 
     def stop_dig(t_stop):
         nonlocal fill_stop_s, exit_info, n_ctrl
@@ -844,7 +844,7 @@ def simulate_cycle(
                 and t1 < seg["t_end"] - 1e-12
             ):
                 # torque of the dig law just before the stop, for a bumpless switch inside this step
-                u_dig = command(t1 - 1e-9, x, p)[blend_idx].copy() if bumpless else None
+                u_dig = command(t1, x, p)[blend_idx].copy() if bumpless else None
                 stop_dig(t1)
                 if sub + 1 < parts:  # rest of this control step runs on the segment after the dig
                     seg = ref.segment_at(t1 + 1e-9)
@@ -860,7 +860,10 @@ def simulate_cycle(
         if bumpless:
             # before any stop_segment edit of ref: torque of this step's law at its end
             last_stiff = dig or (external and held is None)
-            last_u = command((k + 1) * dt - 1e-9, x, p)[blend_idx].copy()
+            if predictive and fill_stop_s == t1 and dig:
+                last_u = u_dig  # stop on the final contact sub-step, before the reference edit
+            else:
+                last_u = command((k + 1) * dt - 1e-9, x, p)[blend_idx].copy()
         if (
             not predictive
             and target_payload_kg is not None
@@ -1066,7 +1069,7 @@ def main():
         "--handover",
         choices=("step", "bumpless"),
         default="step",
-        help="Boom law switch: bumpless blends from the torque before the switch",
+        help="Bumpless handover blends all joints from their pre-switch commands",
     )
     parser.add_argument("--handover-s", type=float, default=0.2, help="Bumpless blend window [s]")
     parser.add_argument(
