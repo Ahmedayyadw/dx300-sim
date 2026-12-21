@@ -14,6 +14,7 @@ from dx300sim.j1_cycle_env import CycleEnv
 from tools.j1_retime import RetimedReference, retime_config, simulate_cycle, strict_supply
 
 GOLDEN_HEAD = "60b07ca"
+P1_KEYS = {"actuator_work_kJ", "actuator_negative_kJ", "payload_lift_kJ"}  # added after the golden values
 
 
 def short_reference(cfg, after_dig_s):
@@ -172,7 +173,9 @@ def test_default_summary_matches_golden(name):
     with threadpool_limits(limits=1):
         got = leaves(run_case(name))
     want = GOLDEN[name]
-    assert set(got) == set(want)
+    # every golden key keeps its value; the only new keys are the P1 outputs (actuator and payload-lift work)
+    assert set(want) <= set(got)
+    assert {k.split("/")[1] for k in set(got) - set(want)} == P1_KEYS
     for key, expected in want.items():
         if isinstance(expected, float):
             np.testing.assert_allclose(got[key], expected, rtol=1e-9, atol=0, err_msg=key)

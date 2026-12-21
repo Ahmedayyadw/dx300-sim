@@ -33,6 +33,16 @@ from tools.j1_protocol import config
 from tools.j1_screen import NET_KW
 
 SOILS = ("clay", "sand", "gravel")
+S_G = B.S.G
+TRACE_AXES = ("swing", "boom", "arm", "bucket")  # state order x[0:4]
+# docs/j1/simscape_trace_spec.md: one row per output sample
+TRACE_COLUMNS = (
+    ["t_s"]
+    + [f"q_{a}_rad" for a in TRACE_AXES]
+    + [f"qd_{a}_rad_s" for a in TRACE_AXES]
+    + [f"tau_{a}_Nm" for a in TRACE_AXES]
+    + ["soil_Fr_N", "soil_Fz_N", "tip_r_m", "tip_z_m", "piv_r_m", "piv_z_m", "payload_kg", "segment"]
+)
 
 
 def retime_config():
@@ -511,6 +521,9 @@ def simulate_cycle(
     )
     share = bool(supply is not None and supply.get("shortfall") in ("share", "flow_prop"))
     throttle_j, q_log = 0.0, []
+    act_pos, act_neg = np.zeros(4), np.zeros(4)  # per-actuator hydraulic work [J], order swing, boom, arm, bucket
+    lift_pos = lift_net = 0.0  # payload lift work m g dz/dt [J]
+    spec = {c: [] for c in TRACE_COLUMNS} if record_trace else None
     share_overshoot = False
     seg_share = {
         s["name"]: dict(time_lost_s=0.0, min_scale=1.0) for s in ref.segments
@@ -708,7 +721,10 @@ def simulate_cycle(
             name, dict(peak_lpm=0.0, peak_bank_lpm=0.0, peak_ind_kw=0.0, peak_com_kw=0.0, peak_ratio=0.0)
         )
             share_s, throttle_w = [], []
-            for s_t, y in zip(grid, X, strict=True):
+            if record_trace:
+                held_F = np.zeros(2) if p.get("F_tip_ext") is None else np.asarray(p["F_tip_ext"], float)
+                held_tip, held_piv = B.kin(x[:4], p)[:2]  # where a held force was evaluated
+            for i_row, (s_t, y) in enumerate(zip(grid, X, strict=True)):
                 tau_app = F.actuator_torque(s_t, y, p)
                 if share:
                     share_s.append(H.supply_state(y[:4], y[12:16], tau_app, p)["served_ratio"])
@@ -745,14 +761,38 @@ def simulate_cycle(
 
                 pw, lo_w = F.drive_power(s_t, y, p)
                 damp = float(w @ p["B"] @ w + (w - v) @ p["D"] @ (w - v))
+                m_g_vz = float(payload * S_G * (B.kin(y[:4], p)[2] @ y[5:8])[1])
                 rates.append(
                     (
                         float(np.maximum(pw, 0.0).sum()),
                         float(np.maximum(-pw, 0.0).sum()),
                         float(lo_w.sum()),
                         float(pw.sum() - lo_w.sum() - damp),
+                        *np.maximum(pw, 0.0),
+                        *np.maximum(-pw, 0.0),
+                        max(m_g_vz, 0.0),
+                        m_g_vz,
                     )
                 )
+                if record_trace and (i_row > 0 or (k == 0 and sub == 0)):  # start row repeats the last end row
+                    if rhs_now:
+                        f_row = soil.resist_smooth(y, p, post_stop_veps)
+                        tip_row, piv_row = B.kin(y[:4], p)[:2]
+                    else:
+                        f_row, tip_row, piv_row = held_F, held_tip, held_piv
+                    spec["t_s"].append(float(s_t))
+                    for j, a in enumerate(TRACE_AXES):
+                        spec[f"q_{a}_rad"].append(float(y[j]))
+                        spec[f"qd_{a}_rad_s"].append(float(y[4 + j]))
+                        spec[f"tau_{a}_Nm"].append(float(link[j]))
+                    spec["soil_Fr_N"].append(float(f_row[0]))
+                    spec["soil_Fz_N"].append(float(f_row[1]))
+                    spec["tip_r_m"].append(float(tip_row[0]))
+                    spec["tip_z_m"].append(float(tip_row[1]))
+                    spec["piv_r_m"].append(float(piv_row[0]))
+                    spec["piv_z_m"].append(float(piv_row[1]))
+                    spec["payload_kg"].append(float(payload))
+                    spec["segment"].append(name)
             if share:
                 lost_s, min_s = share_time_lost(grid, share_s)
                 sh = seg_share.setdefault(name, dict(time_lost_s=0.0, min_scale=1.0))
@@ -762,7 +802,11 @@ def simulate_cycle(
                     share_overshoot = True
             if throttle_w:
                 throttle_j += float(trapezoid(throttle_w, grid))
-            dg, dn, dl, dnet = trapezoid(rates, grid, axis=0)
+            dg, dn, dl, dnet, *dact = trapezoid(rates, grid, axis=0)
+            act_pos += dact[0:4]
+            act_neg += dact[4:8]
+            lift_pos += float(dact[8])
+            lift_net += float(dact[9])
             gross_j += float(dg)
             neg_j += float(dn)
             loss_j += float(dl)
@@ -940,6 +984,9 @@ def simulate_cycle(
         peak_boom_deg=float(np.degrees(np.max(np.abs(errs)))),
         terminal_boom_rad=float(abs(errs[-1])),
         segments=seg_peaks,
+        actuator_work_kJ=dict(zip(TRACE_AXES, (act_pos / 1000.0).tolist(), strict=True)),
+        actuator_negative_kJ=dict(zip(TRACE_AXES, (act_neg / 1000.0).tolist(), strict=True)),
+        payload_lift_kJ=dict(positive=lift_pos / 1000.0, net=lift_net / 1000.0),
     )
     if not record_trace:
         return summary
@@ -956,7 +1003,18 @@ def simulate_cycle(
     )
     if share:
         trace["q"] = np.asarray(q_log, float).reshape(-1, 4)
+    trace["simscape"] = {c: np.asarray(v, str if c == "segment" else float) for c, v in spec.items()}
     return summary, trace
+
+
+def write_trace_csv(trace, path):
+    """Write the Simscape cross-check trace (docs/j1/simscape_trace_spec.md) of a record_trace run."""
+    import pandas as pd
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(trace["simscape"], columns=TRACE_COLUMNS).to_csv(path, index=False)
+    return path
 
 
 def main():
@@ -1026,6 +1084,14 @@ def main():
     )
     parser.add_argument(
         "--exit-clearance-m", type=float, default=0.3, help="Tip height above the soil surface at the exit end [m]"
+    )
+    parser.add_argument(
+        "--record-trace",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="Write one Simscape cross-check trace CSV per factor to DIR/{soil}_f{factor}.csv "
+        "(docs/j1/simscape_trace_spec.md)",
     )
     parser.add_argument("--eff", type=float, default=1.0)
     parser.add_argument("--aux-kw", type=float, default=0.0)
@@ -1102,7 +1168,13 @@ def main():
                 post_stop_mode=args.post_stop_mode,
                 post_stop_veps=args.post_stop_veps,
                 fill_stop=args.fill_stop,
+                record_trace=args.record_trace is not None,
             )
+            if args.record_trace is not None:
+                res, trace = res
+                res["trace_csv"] = str(
+                    write_trace_csv(trace, args.record_trace / f"{cfg.soil}_f{f:g}.csv")
+                )
         except Exception as exc:  # noqa: BLE001 - recorded per factor, run continues
             res = dict(error=f"{type(exc).__name__}: {exc}", error_tb=traceback.format_exc())
         res["mode"] = args.mode

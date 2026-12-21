@@ -41,6 +41,13 @@ With them `compare` also writes the cylinder-force table.
 
 ## Run
 
+The plant writes this format: `python -m tools.j1_retime ... --record-trace DIR` saves `DIR/{soil}_f{factor}.csv`
+for every factor (`simulate_cycle(record_trace=True)` returns the same columns under `trace["simscape"]`;
+`tools.j1_retime.write_trace_csv` writes them). The first row is t = 0; the repeated sample at each
+hold boundary is dropped. With `--post-stop-mode rhs` the soil force, tip and pivot are evaluated at each
+row's own state. A held force (dig, zoh) repeats the force, tip and pivot of the step start on every
+row of that step. `payload_kg` is the collected soil. `tau_*_Nm` is `spring_torque`, not the command.
+
 ```bash
 python -m tools.j1_sims legacy --out runs/sims          # old sand cycle; later the plant writes trace.csv
 python -m tools.j1_sims export --trace runs/sims/trace.csv --out runs/sims
