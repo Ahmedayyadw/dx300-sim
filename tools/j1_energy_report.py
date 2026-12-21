@@ -3,7 +3,7 @@
 Input: one or more j1_retime .jsonl files (one JSON record per line). Nothing is simulated
 and the inputs are never written.
 
-Output (--out DIR): energy_report.csv and energy_report.tex (booktabs, siunitx).
+Output (--out DIR): energy_report.csv, energy_report.tex (booktabs, siunitx) and energy_report.md.
 
 Rows are never dropped. A row whose |residual_J| exceeds 0.1 % of gross energy, or whose
 strict_feasible is False, carries a flag in the `flags` column and a marker in the table.
@@ -115,6 +115,15 @@ def write_csv(rows, path):
             writer.writerow({k: "" if row[k] is None else row[k] for k in COLUMNS})
 
 
+def write_markdown(rows, path):
+    lines = ["| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
+    for row in rows:
+        cells = ("" if row[k] is None else f"{row[k]:.6g}" if isinstance(row[k], float) else str(row[k])
+                 for k in COLUMNS)
+        lines.append("| " + " | ".join(cells) + " |")
+    Path(path).write_text("\n".join(lines) + "\n")
+
+
 def _tex_text(s):
     return str(s).replace("_", r"\_").replace("%", r"\%").replace(">", r"$>$")
 
@@ -220,6 +229,7 @@ def main(argv=None):
     args.out.mkdir(parents=True, exist_ok=True)
     write_csv(rows, args.out / "energy_report.csv")
     write_latex(rows, args.out / "energy_report.tex")
+    write_markdown(rows, args.out / "energy_report.md")
     flagged = sum(1 for r in rows if r["flags"])
     print(f"wrote {len(rows)} rows ({flagged} flagged) to {args.out}", file=sys.stderr)
     return 0

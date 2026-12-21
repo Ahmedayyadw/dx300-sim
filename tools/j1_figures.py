@@ -3,10 +3,10 @@
 Every data subcommand takes the jsonl directories as arguments, so it can be rerun on frozen data:
 
     python -m tools.j1_figures table3x3 RUN_DIR [RUN_DIR ...] [--out DIR]
-    python -m tools.j1_figures flowcap RUN_DIR [...]
+    python -m tools.j1_figures flowcap RUN_DIR [...] [--factor 1.12]
     python -m tools.j1_figures veps RUN_DIR [...] [--soil gravel]
     python -m tools.j1_figures residual
-    python -m tools.j1_figures actuator_share RUN_DIR [...]
+    python -m tools.j1_figures actuator_share RUN_DIR [...] [--factor 1.12]
 
 Default output: figures/j1_prelim/ (preliminary data: do not commit these files).
 """
@@ -26,6 +26,7 @@ from tools.j1_energy_report import (  # noqa: E402
     soil_from_stem,
     summarize,
 )
+from tools.j1_freeze_summary import row as freeze_row  # noqa: E402
 
 COLUMN_IN = 3.5  # IEEE single-column width
 CAP_LPM = 494.0  # DX300LCA pooled pump cap, 2 x 247 L/min (dx300sim/j1_hydraulics.py)
@@ -86,17 +87,17 @@ def table3x3(cells, path):
         r"% dagger: payload target not reached; ddagger: |residual| > 0.1 % of gross work",
         r"\footnotesize",
         r"\setlength{\tabcolsep}{3pt}",
-        r"\begin{tabular}{l r r r r r r l}",
+        r"\begin{tabular}{l r r r r r r r l l}",
         r"\toprule",
         r"Soil & Factor & $m$ [\si{\kilogram}] & $t_\text{cyc}$ [\si{\second}] & "
-        r"$W$ [\si{\kilo\joule}] & $W/m$ [\si{\kilo\joule\per\tonne}] & "
-        r"Over. [\si{\percent}] & Feas. \\",
+        r"$W$ [\si{\kilo\joule}] & $W_\text{net}$ [\si{\kilo\joule}] & "
+        r"$W/m$ [\si{\kilo\joule\per\tonne}] & Over. [\si{\percent}] & Segment & Feas. \\",
         r"\midrule",
     ]
     for soil in soils:
         for factor in factors:
             rec = cells.get((soil, factor))
-            values = ["--"] * 6
+            values = ["--"] * 8
             if rec is not None and "error" in rec:
                 values[-1] = "error"
             elif rec is not None:
@@ -104,12 +105,18 @@ def table3x3(cells, path):
                 marks = r"$^{\dagger}$" if rec.get("target_reached") is False else ""
                 flag = r"$^{\ddagger}$" if FLAG_RESIDUAL in row["flags"] else ""
                 feasible = rec.get("feasible")
+                negative = rec.get("negative_kJ")
+                net = None if negative is None else row["gross_kJ"] - negative
+                # A record with strict_error gets no segment from the freeze summary.
+                segment = freeze_row(soil, factor, rec)["overshoot_segment"]
                 values = [
                     _num(row["payload_kg"], 1) + marks,
                     _num(row["cycle_s"], 2),
                     _num(row["kJ_per_cycle"], 1) + flag,
+                    _num(net, 1),
                     _num(row["kJ_per_tonne"], 1),
                     _num(row["max_overshoot_pct"], 1),
+                    "--" if segment is None else segment.replace("_", r"\_"),
                     "--" if feasible is None else ("yes" if feasible else "no"),
                 ]
             lines.append(" & ".join([soil, _num(factor, 2), *values]) + r" \\")
@@ -268,6 +275,8 @@ def main(argv=None):
         p.add_argument("--out", type=Path, default=Path("figures/j1_prelim"))
         if name != "residual":
             p.add_argument("dirs", nargs="+", type=Path, help="directories of j1_retime .jsonl")
+        if name in ("flowcap", "actuator_share"):
+            p.add_argument("--factor", type=float, help="keep only this retiming factor")
         if name == "veps":
             p.add_argument("--soil", default="gravel")
         if name == "flowcap":
@@ -279,6 +288,10 @@ def main(argv=None):
         series = veps_series(args.dirs, args.soil)
     elif args.cmd != "residual":
         cells = load_cells(args.dirs)
+        if getattr(args, "factor", None) is not None:
+            cells = {k: r for k, r in cells.items() if k[1] == args.factor}
+            if not cells:
+                raise SystemExit(f"no records at factor {args.factor:g}")
     if args.cmd == "actuator_share" and (missing := missing_actuator_keys(cells)):
         print(f"skipped actuator_share, missing keys: {', '.join(missing)}", file=sys.stderr)
         return 0

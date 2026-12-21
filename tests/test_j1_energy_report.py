@@ -161,3 +161,12 @@ def test_error_rows_are_skipped_with_one_warning_each(tmp_path, capsys):
     assert warnings == ["warning: skipped mode=dig factor=1.35 error=RuntimeError: step size too small"]
     body = (tmp_path / "out" / "energy_report.csv").read_text().splitlines()
     assert len(body) == 2  # header + the one good row
+
+
+def test_cli_writes_markdown_with_every_row_and_flag(tmp_path):
+    src = _write_jsonl(tmp_path / "clay10.jsonl", [_record(), _record(strict_feasible=False)])
+    assert R.main([str(src), "--out", str(tmp_path)]) == 0
+    lines = (tmp_path / "energy_report.md").read_text().splitlines()
+    assert lines[0].startswith("| source | soil | factor |")
+    assert len(lines) == 4  # header, rule, two rows
+    assert "strict-infeasible" in lines[3]

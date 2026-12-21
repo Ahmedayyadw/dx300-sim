@@ -49,7 +49,7 @@ def test_table3x3_values_and_missing_cell(tmp_path):
     for number in ("640.0", "17.85", "320.0", "500.0", "40.8"):
         assert rf"\num{{{number}}}" in cells
     assert "no" in cells  
-    assert body[1].count("--") == 6
+    assert body[1].count("--") == 8
     assert r"$^{\dagger}$" in body[3] and "yes" in body[3]
 
 
@@ -112,3 +112,23 @@ def test_actuator_share_plots_when_keys_exist(tmp_path):
     d = _dir(tmp_path, [_rec(actuator_work_kJ=work)])
     assert F.main(["actuator_share", str(d), "--out", str(tmp_path / "out")]) == 0
     assert _is_pdf(tmp_path / "out" / "actuator_share.pdf")
+
+
+def test_table3x3_net_work_and_overshoot_segment(tmp_path):
+    share = {"max_overshoot_pct": 5.0, "per_segment": {"dig": {"min_scale": 1.0},
+                                                      "lift_swing": {"min_scale": 0.95}}}
+    d = _dir(tmp_path, [_rec(negative_kJ=200.0, share=share)])
+    assert F.main(["table3x3", str(d), "--out", str(tmp_path / "out")]) == 0
+    tex = (tmp_path / "out" / "table3x3.tex").read_text()
+    row = next(ln for ln in tex.splitlines() if ln.startswith("clay &"))
+    assert r"\num{120.0}" in row and r"lift\_swing" in row
+
+
+@pytest.mark.parametrize("cmd", ["flowcap", "actuator_share"])
+def test_factor_option_keeps_only_that_factor(tmp_path, monkeypatch, cmd):
+    work = {"boom": 30.0, "arm": 20.0, "bucket": 10.0, "swing": 40.0}
+    d = _dir(tmp_path, [_rec(factor=f, actuator_work_kJ=work) for f in (1.0, 1.12)])
+    seen = []
+    monkeypatch.setattr(F, cmd, lambda cells, *a: seen.extend(cells))
+    assert F.main([cmd, str(d), "--factor", "1.12", "--out", str(tmp_path / "out")]) == 0
+    assert seen == [("clay", 1.12)]
