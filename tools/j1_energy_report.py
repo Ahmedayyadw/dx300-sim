@@ -8,8 +8,8 @@ Output (--out DIR): energy_report.csv and energy_report.tex (booktabs, siunitx).
 Rows are never dropped. A row whose |residual_J| exceeds 0.1 % of gross energy, or whose
 strict_feasible is False, carries a flag in the `flags` column and a marker in the table.
 
-Soil is not a record field. It is taken from the file name (letters before the trailing
-digits, e.g. clay10.jsonl -> clay). Use --list-fields to see every numeric field and its class.
+Soil comes from the filename (clay10.jsonl or clay_f1.12.jsonl). The freeze filename
+also supplies the factor when the record omits it.
 
 Usage:
     python -m tools.j1_energy_report RUN1.jsonl RUN2.jsonl --out DIR
@@ -26,6 +26,7 @@ from pathlib import Path
 RESIDUAL_LIMIT_FRAC = 1e-3  # 0.1 % of gross energy
 FLAG_RESIDUAL = "residual>0.1%"
 FLAG_STRICT = "strict-infeasible"
+FREEZE_STEM = re.compile(r"(?P<soil>[a-z]+)_f(?P<factor>\d+(?:\.\d+)?)")
 
 COLUMNS = [
     "source", "soil", "factor", "cycle_s", "payload_kg", "gross_kJ", "negative_kJ",
@@ -68,7 +69,9 @@ def load_records(path):
 
 
 def soil_from_stem(stem):
-    """clay10 -> clay. Name without trailing digits is returned unchanged."""
+    """Recognize both legacy and freeze run names."""
+    if match := FREEZE_STEM.fullmatch(stem):
+        return match["soil"]
     return re.sub(r"\d+$", "", stem) or stem
 
 
@@ -201,6 +204,7 @@ def main(argv=None):
     rows = []
     for p in args.inputs:
         soil = soil_from_stem(p.stem)
+        freeze = FREEZE_STEM.fullmatch(p.stem)
         for rec in load_records(p):
             if "error" in rec:
                 error = " ".join(str(rec["error"]).split())
@@ -209,6 +213,8 @@ def main(argv=None):
                     file=sys.stderr,
                 )
                 continue
+            if freeze and "factor" not in rec:
+                rec["factor"] = float(freeze["factor"])
             rows.append(summarize(rec, soil=soil, source=p.name))
 
     args.out.mkdir(parents=True, exist_ok=True)

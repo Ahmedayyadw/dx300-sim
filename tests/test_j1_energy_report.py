@@ -1,5 +1,6 @@
 """Tests for tools/j1_energy_report.py. Synthetic records only, no simulation."""
 
+import csv
 import json
 
 import pytest
@@ -63,6 +64,16 @@ def test_load_records_skips_blank_lines(tmp_path):
 def test_soil_from_stem_strips_trailing_digits():
     assert R.soil_from_stem("clay10") == "clay"
     assert R.soil_from_stem("gravel16") == "gravel"
+
+
+def test_freeze_filename_supplies_soil_and_factor(tmp_path):
+    record = _record()
+    del record["factor"]
+    src = _write_jsonl(tmp_path / "clay_f1.12.jsonl", [record, _record(factor=1.35)])
+    assert R.main([str(src), "--out", str(tmp_path)]) == 0
+    with (tmp_path / "energy_report.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(r["soil"], r["factor"]) for r in rows] == [("clay", "1.12"), ("clay", "1.35")]
 
 
 def test_summarize_per_cycle_and_per_tonne():
