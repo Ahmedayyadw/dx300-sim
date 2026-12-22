@@ -4,10 +4,6 @@ Simulation of a Doosan DX300LCA front attachment (swing, boom, arm, bucket) thro
 
 **All results are simulated. The model has not been validated on a real machine.**
 
-![Schematic of the front attachment during a simulated clay cycle, with joint angles, pressures, payload and link power](rl/j1_energy_frame.png)
-
-*One frame of an earlier clay run (Lab 25). It shows the model, not the frozen J1 results below.*
-
 ## Current results (J1, 22 December 2026)
 
 The dig and the lift-swing take 12 % longer than in the original cycle. This keeps the total pump flow under the 494 L/min limit in all three soils.
@@ -17,6 +13,10 @@ The dig and the lift-swing take 12 % longer than in the original cycle. This kee
 | Clay | 623.2 | 19.00 | 409.9 | 657.7 | 481.3 |
 | Gravel | 620.8 | 18.95 | 385.4 | 620.9 | 489.3 |
 | Sand | 618.2 (target 620) | 18.90 | 346.7 | 560.8 | 493.2 |
+
+![Left: peak pump flow in each phase for clay, gravel and sand against the 494 L/min limit. Right: share of positive work per actuator](docs/figures/j1_freeze_v1.png)
+
+*Left: peak pump flow in each phase of the frozen J1 cycle (time factor 1.12). Right: share of the positive work per actuator at time factors 1.0, 1.12 and 1.35. Both come from the frozen J1 runs.*
 
 In a Simscape replay, boom, arm and bucket torque errors (NRMSE) are at most 10 % in every phase. Swing is not included in that check.
 
