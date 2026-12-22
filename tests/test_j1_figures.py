@@ -76,6 +76,7 @@ def test_flowcap(tmp_path):
 
 
 def _veps(parts, veps, kj, **over):
+    over = {"factor": 1.12, **over}
     return _rec("gravel", contact_parts=parts, post_stop_veps=veps, post_stop_soil_kJ=kj,
                 rtol=1e-6, **over)
 
@@ -92,10 +93,51 @@ def test_veps_series_skip_ref_error_and_tight_rtol(tmp_path):
     assert _is_pdf(tmp_path / "out" / "veps.pdf")
 
 
-def test_residual(tmp_path):
-    assert F.main(["residual", "--out", str(tmp_path)]) == 0
-    assert _is_pdf(tmp_path / "residual.pdf")
-    assert F.RESIDUAL_J["gravel"][0.125] == -3.54
+def test_veps_keeps_only_the_frozen_factor(tmp_path, monkeypatch):
+    d = _dir(tmp_path, [_veps(4, 0.05, -23.6), _veps(4, 0.05, -99.0, factor=1.35),
+                        _veps(4, 0.1, -23.5)])
+    seen = []
+    monkeypatch.setattr(F, "veps", lambda series, path, title: seen.append((series, title)))
+    assert F.main(["veps", str(d), "--out", str(tmp_path / "out")]) == 0
+    assert seen == [({4: [(0.05, -23.6), (0.1, -23.5)]}, "gravel, factor 1.12")]
+
+
+def _residual_dirs(tmp_path):
+    freeze = _dir(tmp_path, [_rec("gravel", 1.12, residual_J=-23.0)], "freeze",
+                  "gravel_f1.12.jsonl")
+    _dir(tmp_path, [_rec("gravel", 1.35, residual_J=-99.0)], "freeze", "gravel_f1.35.jsonl")
+    fine = _dir(tmp_path, [_rec("gravel", 1.12, residual_J=-1.35)], "fine",
+                "gravel_fine0.0005.jsonl")
+    _dir(tmp_path, [_rec("gravel", 1.12, residual_J=-0.36)], "fine", "gravel_fine0.00025.jsonl")
+    # the reproduction run at the default step is the same point as the freeze file
+    _dir(tmp_path, [_rec("gravel", 1.12, residual_J=-23.0)], "fine",
+         "proof_gravel_fine2.5ms.jsonl")
+    return freeze, fine
+
+
+def test_residual_series_reads_the_sampling_step_from_the_file_name(tmp_path):
+    series = F.residual_series(_residual_dirs(tmp_path), factor=1.12)
+    assert series == {"gravel": {0.25: -0.36, 0.5: -1.35, 2.5: -23.0}}
+
+
+def test_residual_series_refuses_two_values_for_one_point(tmp_path):
+    dirs = _residual_dirs(tmp_path)
+    _dir(tmp_path, [_rec("gravel", 1.12, residual_J=-5.0)], "other", "gravel_f1.12.jsonl")
+    with pytest.raises(SystemExit, match="conflict"):
+        F.residual_series([*dirs, tmp_path / "other"], factor=1.12)
+
+
+def test_residual_figure_states_the_factor_and_has_no_order_line(tmp_path, monkeypatch):
+    labels = []
+    monkeypatch.setattr(
+        F, "_save",
+        lambda fig, path: labels.extend(
+            [fig.axes[0].get_title(loc="left"), *fig.axes[0].get_legend_handles_labels()[1]]
+        ),
+    )
+    dirs = [str(d) for d in _residual_dirs(tmp_path)]
+    assert F.main(["residual", *dirs, "--out", str(tmp_path / "out")]) == 0
+    assert labels == ["factor 1.12", "gravel"]
 
 
 def test_actuator_share_lists_missing_keys_and_skips(tmp_path, capsys):
@@ -132,3 +174,11 @@ def test_factor_option_keeps_only_that_factor(tmp_path, monkeypatch, cmd):
     monkeypatch.setattr(F, cmd, lambda cells, *a: seen.extend(cells))
     assert F.main([cmd, str(d), "--factor", "1.12", "--out", str(tmp_path / "out")]) == 0
     assert seen == [("clay", 1.12)]
+
+
+def test_veps_axis_does_not_blow_up_a_tiny_spread(tmp_path, monkeypatch):
+    spans = []
+    monkeypatch.setattr(F, "_save", lambda fig, path: spans.append(fig.axes[0].get_ylim()))
+    F.veps({4: [(0.01, -23.646), (0.1, -23.639)]}, tmp_path / "veps.pdf", "t")
+    low, high = spans[0]
+    assert high - low >= 0.01 * 23.6 and low < -23.646 and high > -23.639

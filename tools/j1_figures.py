@@ -4,14 +4,19 @@ Every data subcommand takes the jsonl directories as arguments, so it can be rer
 
     python -m tools.j1_figures table3x3 RUN_DIR [RUN_DIR ...] [--out DIR]
     python -m tools.j1_figures flowcap RUN_DIR [...] [--factor 1.12]
-    python -m tools.j1_figures veps RUN_DIR [...] [--soil gravel]
-    python -m tools.j1_figures residual
+    python -m tools.j1_figures veps RUN_DIR [...] [--soil gravel] [--factor 1.12]
+    python -m tools.j1_figures residual RUN_DIR [...] [--factor 1.12]
     python -m tools.j1_figures actuator_share RUN_DIR [...] [--factor 1.12]
+
+veps and residual keep one factor (default: the frozen 1.12) and state it on the figure.
+residual reads the output sampling step from the file name (``..._fine0.0005.jsonl`` is 0.5 ms);
+a name without it was run at the default 2.5 ms.
 
 Default output: figures/j1_prelim/ (preliminary data: do not commit these files).
 """
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -34,25 +39,25 @@ COLORS = ["#33658a", "#00876c", "#c44f00", "#743885"]
 MARKERS = ["o", "s", "^", "D"]
 ACTUATORS = ["boom", "arm", "bucket", "swing"]
 
-# Sampling study, residual_J [J] by fine_s [ms]. Measured values, copied from
-# docs/j1/residual_quadrature_note.md (commit 453997b): factor 1.0, cartesian, code 60b07ca.
-# "reference" is retime_config clay (parts 1, no share, no fill stop).
-RESIDUAL_J = {
-    "gravel": {2.5: -73.70, 0.5: -23.26, 0.25: -10.31, 0.125: -3.54},
-    "reference": {2.5: -22.33, 0.5: -1.44},
-    "sand": {2.5: -126.79, 0.5: -18.02},
-}
+FROZEN_FACTOR = 1.12
+DEFAULT_STEP_MS = 2.5  # j1_retime output sampling step when a run sets no fine_s
 
 
-def read_dirs(dirs):
-    """Yield (soil, record) from every *.jsonl in the given directories (or files)."""
+def read_files(dirs):
+    """Yield (path, soil, record) from every *.jsonl in the given directories (or files)."""
     for d in map(Path, dirs):
         files = sorted(d.glob("*.jsonl")) if d.is_dir() else [d]
         if not files or not all(f.exists() for f in files):
             raise SystemExit(f"no .jsonl files in {d}")
         for f in files:
             for rec in load_records(f):
-                yield rec.get("soil") or soil_from_stem(f.stem), rec
+                yield f, rec.get("soil") or soil_from_stem(f.stem), rec
+
+
+def read_dirs(dirs):
+    """Yield (soil, record) from every *.jsonl in the given directories (or files)."""
+    for _, soil, rec in read_files(dirs):
+        yield soil, rec
 
 
 def load_cells(dirs):
@@ -183,11 +188,12 @@ def flowcap(cells, path, cap=CAP_LPM):
     _save(fig, path)
 
 
-def veps_series(dirs, soil):
+def veps_series(dirs, soil, factor=None):
     """{parts: [(v_eps, post_stop_soil_kJ)]} at the loosest rtol present (the sweep tolerance)."""
     rows = [
         r for s, r in read_dirs(dirs)
         if s == soil and "error" not in r and r.get("post_stop_veps") is not None
+        and (factor is None or r.get("factor") == factor)
     ]
     if not rows:
         raise SystemExit(f"no post-stop v_eps records for soil={soil}")
@@ -201,7 +207,7 @@ def veps_series(dirs, soil):
     return {parts: sorted(points) for parts, points in sorted(series.items())}
 
 
-def veps(series, path):
+def veps(series, path, title):
     _style()
     fig, ax = plt.subplots(figsize=(COLUMN_IN, 2.3))
     for (parts, points), color, marker in zip(series.items(), COLORS, MARKERS, strict=False):
@@ -210,24 +216,48 @@ def veps(series, path):
                     label=f"parts {parts}")
     ax.set_xlabel(r"Regularisation speed $v_\epsilon$ (m/s)")
     ax.set_ylabel("Post-stop soil work (kJ)")
+    ax.set_title(title, loc="left", fontsize=8.5)
+    ax.ticklabel_format(axis="y", useOffset=False)
     ax.margins(y=0.2)
+    low, high = ax.get_ylim()
+    mid = (low + high) / 2
+    half = max((high - low) / 2, 0.01 * abs(mid))  # at least +-1 % of the value
+    ax.set_ylim(mid - half, mid + half)
     _grid(ax)
     ax.legend(frameon=False)
     fig.tight_layout()
     _save(fig, path)
 
 
-def residual(path):
+def residual_series(dirs, factor):
+    """{soil: {sampling step [ms]: residual_J}} at one factor."""
+    series = {}
+    for f, soil, rec in read_files(dirs):
+        if "error" in rec or rec.get("factor") != factor:
+            continue
+        found = re.search(r"_fine([0-9.]+?)(ms)?$", f.stem)
+        if found is None:
+            step = DEFAULT_STEP_MS
+        else:
+            step = float(found[1]) * (1 if found[2] else 1000)  # bare numbers are seconds
+        old = series.setdefault(soil, {}).setdefault(step, rec["residual_J"])
+        if abs(old - rec["residual_J"]) > 1e-6 * abs(old):
+            raise SystemExit(f"conflict for soil={soil} step={step:g} ms: residual_J differs")
+    if not series:
+        raise SystemExit(f"no records at factor {factor:g}")
+    return {soil: dict(sorted(points.items())) for soil, points in sorted(series.items())}
+
+
+def residual(series, path, title):
     _style()
     fig, ax = plt.subplots(figsize=(COLUMN_IN, 2.5))
-    for (name, data), color, marker in zip(RESIDUAL_J.items(), COLORS, MARKERS, strict=False):
-        x = sorted(data)
-        ax.loglog(x, [abs(data[v]) for v in x], "-", color=color, marker=marker, mfc="white",
-                  ms=4, lw=1.1, label=name)
-    x = [0.125, 2.5]
-    ax.loglog(x, [3.54 * v / x[0] for v in x], ":", color="#303840", lw=0.9, label="first order")
-    ax.set_xticks([0.125, 0.25, 0.5, 2.5], ["0.125", "0.25", "0.5", "2.5"])
+    for (name, data), color, marker in zip(series.items(), COLORS, MARKERS, strict=False):
+        ax.loglog(list(data), [abs(v) for v in data.values()], "-", color=color, marker=marker,
+                  mfc="white", ms=4, lw=1.1, label=name)
+    steps = sorted({step for data in series.values() for step in data})
+    ax.set_xticks(steps, [f"{step:g}" for step in steps])
     ax.minorticks_off()
+    ax.set_title(title, loc="left", fontsize=8.5)
     ax.set_xlabel("Output sampling step (ms)")
     ax.set_ylabel("|Energy residual| (J)")
     _grid(ax)
@@ -273,8 +303,9 @@ def main(argv=None):
     for name in ("table3x3", "flowcap", "veps", "residual", "actuator_share"):
         p = sub.add_parser(name)
         p.add_argument("--out", type=Path, default=Path("figures/j1_prelim"))
-        if name != "residual":
-            p.add_argument("dirs", nargs="+", type=Path, help="directories of j1_retime .jsonl")
+        p.add_argument("dirs", nargs="+", type=Path, help="directories of j1_retime .jsonl")
+        if name in ("veps", "residual"):
+            p.add_argument("--factor", type=float, default=FROZEN_FACTOR)
         if name in ("flowcap", "actuator_share"):
             p.add_argument("--factor", type=float, help="keep only this retiming factor")
         if name == "veps":
@@ -285,8 +316,10 @@ def main(argv=None):
     path = args.out / (args.cmd + (".tex" if args.cmd == "table3x3" else ".pdf"))
 
     if args.cmd == "veps":
-        series = veps_series(args.dirs, args.soil)
-    elif args.cmd != "residual":
+        series = veps_series(args.dirs, args.soil, args.factor)
+    elif args.cmd == "residual":
+        series = residual_series(args.dirs, args.factor)
+    else:
         cells = load_cells(args.dirs)
         if getattr(args, "factor", None) is not None:
             cells = {k: r for k, r in cells.items() if k[1] == args.factor}
@@ -302,9 +335,9 @@ def main(argv=None):
     elif args.cmd == "flowcap":
         flowcap(cells, path, args.cap)
     elif args.cmd == "veps":
-        veps(series, path)
+        veps(series, path, f"{args.soil}, factor {args.factor:g}")
     elif args.cmd == "residual":
-        residual(path)
+        residual(series, path, f"factor {args.factor:g}")
     else:
         actuator_share(cells, path)
     print(f"wrote {path}", file=sys.stderr)
