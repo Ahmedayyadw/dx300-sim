@@ -1,0 +1,61 @@
+status: identified_not_measured
+label: IDENTIFIED from OEM cylinder lengths and working range; NOT measured pin centers
+used_by_defaults: false
+oem_inputs:
+  arm_closed_m: 2.345
+  arm_stroke_m: 1.755
+  bkt_closed_m: 1.71
+  bkt_stroke_m: 1.15
+  bucket_window_deg:
+  - -145.0
+  - 30.0
+  source: Gemini DR + sheet p14, page check pending
+  excluded: M (undefined in repo)
+regularisation_m_per_m: 0.05
+pins:
+  B2:
+  - 2.364160313061543
+  - 4.071622241766927
+  B3:
+  - 5.427826650878386
+  - 3.280636480622203
+  C1:
+  - 5.387588870861208
+  - 4.268051756092865
+  C2:
+  - 6.484696991441922
+  - 3.583831464378069
+  C3:
+  - 7.25247864904598
+  - 1.6546962810781425
+  C4:
+  - 7.604328551819161
+  - 0.9582107552384638
+  E1:
+  - 7.9647463519137185
+  - 2.04504060893653
+  D1:
+  - 8.149117172151817
+  - 1.315220154330666
+residual_cost: 0.0006093270973556674
+reach_errors_pct:
+  A: 0.34
+  B: 0.786
+  C: 0.604
+  F: -1.914
+  G: -1.334
+ground_reach_L_m: 0.6642
+ground_reach_L_stroke_window_m: 0.6141
+validity:
+  kinematics_and_reach: valid for kinematic and reach results (lambda >= 0.01)
+  force_results: NOT valid for force results
+  lambda_dependence: 'unregularised (lambda 0) is non-unique: max static force spread
+    182 % over valid starts; lambda 0.01-0.2 agree: max force spread 0.18 % (runs/l23-nonuniq-20261219/results.json)'
+  reach_convention: L = 0.664 m with fixed joint windows (fit convention, primary;
+    +39 mm vs 0.625 +/- 0.030) and 0.614 m with stroke-limited windows (alternative;
+    the OEM gives lengths, not stop angles)
+  cross_check_poses: only 4 of the 13 Simscape cross-check poses are reproducible
+    (held poses t = 5.0, 9.0, 13.5, 17.9 s); the 9 bucket-sweep poses have no generator
+    in the repo
+  not_checked: 'minimum swing radius M (4055 mm): the model has no upperstructure
+    tail geometry'

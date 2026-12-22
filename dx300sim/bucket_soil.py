@@ -140,7 +140,51 @@ class SoilContact:
                 raise ValueError("Inadmissible wedge")
         return value
 
-    def step(self, x, qd_ref, p, dt):
+    def fee_linear(self, d, alpha):
+        """FEE force [N] from the same table as fee(), linear in alpha between the 1-deg rows.
+
+        fee() takes the nearest row, so it steps at every half degree (clay: +12 % at 10.5 deg, d = 0.3 m).
+        Inside the ODE (resist_smooth) that step stalls the stiff solver: the closed loop holds alpha on
+        it (clay post-stop, 20 Dec 2026). Equal to fee() at whole-degree alpha and beyond the table depth."""
+        if not np.isfinite([d, alpha]).all() or not self.al[0] <= alpha <= self.al[-1] or d < 0:
+            raise ValueError("Invalid depth or rake")
+        if d > self.dp[-1]:
+            return S.fee_force(d, alpha, self.soil, self.width)["P"]
+        f = alpha - self.al[0]
+        i = min(int(math.floor(f)), len(self.al) - 2)
+        w = f - i
+        value = (1.0 - w) * np.interp(d, self.dp, self.P[i]) + w * np.interp(d, self.dp, self.P[i + 1])
+        if not np.isfinite(value) or value < 0:
+            raise ValueError("Inadmissible wedge")
+        return value
+
+    def resist_smooth(self, x, p, v_eps):
+        """Post-stop resistance as a continuous function of state (fix A, opt-in). Pure: no state change.
+
+        Same force terms as step(), with the tip direction u = v/|v| scaled by |v|/sqrt(|v|^2+v_eps^2).
+        The force vanishes continuously at zero tip speed (viscous-like inside |v| < v_eps) and keeps its
+        full magnitude above it, so no sign flip occurs inside the ODE. Used on the frozen post-stop path only.
+        The FEE table is read with fee_linear (continuous in alpha); step() keeps the nearest row."""
+        q, qd = x[:4], x[4:8]
+        tip, piv, J = kin(q, p)
+        v = J @ qd[1:4]
+        vn = float(np.linalg.norm(v))
+        s_v = vn / math.sqrt(vn * vn + v_eps * v_eps) if vn > 0 else 0.0
+        u = v / vn if vn > 1e-12 else np.array([-1.0, 0.0])
+        d = max(self.z_surf - tip[1], 0.0)
+        if d <= 0:
+            return np.zeros(2)
+        bl = (piv - tip) / np.linalg.norm(piv - tip)
+        alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1))))
+        alpha_c = min(max(alpha, 10.0), 90.0)
+        Pc = self.fee_linear(d, alpha_c)  # continuous in alpha: the solver steps through this force
+        de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)
+        F_cut = cutting_vector(u, *S.blade_components(Pc, ar, de, d, self.width, self.soil.ca))
+        F_fr = -math.tan(de) * self.m_s * S.G * u
+        F_pen = -self.penetration_pa * TEETH_AREA_M2 * u
+        return s_v * (F_cut + F_fr + F_pen)
+
+    def step(self, x, qd_ref, p, dt, freeze_fill=False):
         if dt<=0 or not np.isfinite(np.r_[x,qd_ref,dt]).all():
             raise ValueError("Expected finite state and positive step")
         q, qd = x[:4], x[4:8]
@@ -162,7 +206,8 @@ class SoilContact:
             forward = max(0., float(v@v_ref)/speed) if speed>1e-9 else 0.
             if self.fill_mode == "vertical_gate" and (v[1] > 0 or v_ref[1] > 0):  # ESTIMATED exit criterion
                 forward = 0.
-        self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
+        if not freeze_fill:  # opt-in: after the fill stop the collected soil mass is held fixed
+            self.V = min(self.V + self.width*d*forward*dt, BUCKET_CAPACITY_M3)
         alpha = math.degrees(math.acos(float(np.clip(bl @ -u, -1, 1)))); alpha_c = min(max(alpha, 10.0), 90.0)
         Pc = self.fee(d, alpha_c) if d > 0 else 0.0
         de = math.radians(self.soil.delta_deg); ar = math.radians(alpha_c)

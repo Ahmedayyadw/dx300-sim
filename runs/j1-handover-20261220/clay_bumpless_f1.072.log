@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/home/ahmed/ahmed/dx300-sim/runs/j1-handover-20261220/peaks.py", line 43, in <module>
+    res, tr = R.simulate_cycle(
+              ^^^^^^^^^^^^^^^^^
+  File "/home/ahmed/ahmed/dx300-sim/tools/j1_retime.py", line 617, in simulate_cycle
+    C.check_solution(sol, grid[1:])
+  File "/home/ahmed/ahmed/dx300-sim/dx300sim/flex8dof_ctrl.py", line 22, in check_solution
+    raise RuntimeError(f"Invalid integration on [{grid[0]}, {grid[-1]}]: {sol.message}")
+RuntimeError: Invalid integration on [1.4775, 1.4875]: Required step size is less than spacing between numbers.

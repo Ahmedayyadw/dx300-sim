@@ -65,3 +65,6 @@ dist/
 # runs/runs.csv (one row per run: commit, seed, config, metrics) is committed.
 runs/*
 !runs/runs.csv
+
+# Preliminary J1 figures (tools/j1_figures.py): unfrozen data, never commit.
+figures/j1_prelim/

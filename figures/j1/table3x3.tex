@@ -1,0 +1,19 @@
+% preliminary unless built from frozen data; needs booktabs, siunitx
+% dagger: payload target not reached; ddagger: |residual| > 0.1 % of gross work
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l r r r r r r r l l}
+\toprule
+Soil & Factor & $m$ [\si{\kilogram}] & $t_\text{cyc}$ [\si{\second}] & $W$ [\si{\kilo\joule}] & $W_\text{net}$ [\si{\kilo\joule}] & $W/m$ [\si{\kilo\joule\per\tonne}] & Over. [\si{\percent}] & Segment & Feas. \\
+\midrule
+clay & \num{1.00} & \num{622.4} & \num{17.90} & \num{415.3} & \num{136.0} & \num{667.3} & \num{5.0} & lift\_swing & no \\
+clay & \num{1.12} & \num{623.2} & \num{19.00} & \num{409.9} & \num{134.9} & \num{657.7} & \num{0.0} & -- & yes \\
+clay & \num{1.35} & \num{623.4} & \num{21.05} & \num{404.0} & \num{134.7} & \num{648.1} & \num{0.0} & -- & yes \\
+gravel & \num{1.00} & \num{623.5} & \num{17.85} & \num{391.0} & \num{114.7} & \num{627.2} & \num{6.1} & lift\_swing & no \\
+gravel & \num{1.12} & \num{620.8} & \num{18.95} & \num{385.4} & \num{112.9} & \num{620.9} & \num{0.0} & -- & yes \\
+gravel & \num{1.35} & \num{624.7} & \num{21.00} & \num{378.6} & \num{110.9} & \num{606.0} & \num{0.0} & -- & yes \\
+sand & \num{1.00} & \num{626.3} & \num{17.85} & \num{352.3} & \num{79.5} & \num{562.4} & \num{6.6} & lift\_swing & no \\
+sand & \num{1.12} & \num{618.2}$^{\dagger}$ & \num{18.90} & \num{346.7} & \num{78.2} & \num{560.8} & \num{0.0} & -- & yes \\
+sand & \num{1.35} & \num{614.7}$^{\dagger}$ & \num{20.95} & \num{340.1} & \num{77.1} & \num{553.2} & \num{0.0} & -- & yes \\
+\bottomrule
+\end{tabular}

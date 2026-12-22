@@ -1,0 +1,7 @@
+sand bumpless: fill_stop 1.05 payload 678.2 residual -85.6 overshoot 6.4 time_lost 0.102 gross 357.13 cycle 17.85
+  switch curl_exit t 1.050 from 151.6 to 212.3 kNm
+  dig         peak   502 at t   0.477 (+0.477) sw/bm/arm/bk [  0.   4. 282. 216.] boom tau 143.0 max step 10ms 1.1 kNm
+  curl_exit   peak   496 at t   1.050 (+0.000) sw/bm/arm/bk [  0.   3. 271. 223.] boom tau 151.6 max step 10ms 0.3 kNm
+  lift_swing  peak   525 at t   5.300 (+1.720) sw/bm/arm/bk [100. 315. 105.   5.] boom tau 245.5 max step 10ms 0.3 kNm
+  dump        peak   291 at t  11.050 (+1.914) sw/bm/arm/bk [  0.   8. 112. 171.] boom tau 234.6 max step 10ms 0.8 kNm
+  swing_back  peak   279 at t  16.203 (+3.923) sw/bm/arm/bk [ 96. 165.  18.   0.] boom tau 223.2 max step 10ms 0.3 kNm

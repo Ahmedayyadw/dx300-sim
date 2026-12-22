@@ -25,10 +25,6 @@ RL energy-vs-accuracy study for the DX300 excavator boom. Algorithm: SAC (stable
 - The Superpowers plugin is installed: plan before coding (brainstorming, writing-plans), write tests first (test-driven-development), and verify before saying a task is done (verification-before-completion).
 - One task per session. Show test output as proof; "it should work" is not enough.
 
-## Deadline
-
-- 15 Nov: operating-point write-up due.
-
 ## Math toolset (use for any work that needs math)
 
 - Symbolic derivations (kinematics, Lagrangian dynamics, M(q), h, G): SymPy, incl. `sympy.physics.mechanics`; see skill `.claude/skills/sympy`.
