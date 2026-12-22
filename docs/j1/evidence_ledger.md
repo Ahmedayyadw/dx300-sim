@@ -1,104 +1,106 @@
-# J1 evidence ledger
+# J1 evidence ledger — freeze2
 
-State of 20 Dec 2026. No J1 reference cycle is frozen yet.
+**The baseline passes the sampled pooled-flow screen in every soil. Sand stops below the payload target.** All cycle results are simulated estimates [CHECK]. The Simscape replay checks consistency under prescribed inputs. Machine validation remains pending.
 
-## How to read this
+## Frozen configuration
 
-Status:
+`runs/j1-freeze2-20261220/run.sh` specifies **factor 1.12 on both dig and lift_swing**. Factors 1.0 and 1.35 are sensitivities only. The frozen share invocation uses these options, plus soil and output paths.
 
-- **verified**: checked against a stated source or test, and not a result that depends on the choice of cycle.
-- **preliminary**: cycle not frozen. Every cycle result (energy, mass, flow, residual, timing) must be re-run on the frozen cycle.
-- **superseded**: replaced by a later result or found invalid. Do not cite.
+```text
+--mode dig --factors 1.12 --retime-segments dig lift_swing
+--parts 4 --cartesian --strict --eff 0.85 --aux-kw 10
+--supply-mode share --diagnose-strict --target-payload-kg 620
+--fill-stop predictive --soil-after-stop --post-stop-mode rhs
+--exit-phase curl --exit-s auto --handover bumpless
+--record-trace runs/j1-freeze2-20261220/traces
+```
 
-Sources:
+File names below are relative to the indicated main-checkout directories. **Share** means `runs/j1-freeze2-20261220/` and **flow_prop** means `runs/j1-flowprop-20261220/`. The latter's `run.sh` changes the supply mode and omits traces. Both manifests are complete. The share table uses `summary.csv` from `summarize.py` and the named JSONL rows. Values are rounded after calculation.
 
-- "MC 19 Dec" / "MC 20 Dec": checkpoints in `MASTER_CONTINUATION.md` (local, not tracked).
-- `runs/...`: local run folders in the main checkout (`runs/` is ignored by git).
-- Commits marked (branch) are not yet merged into `codex/j1-corrections`.
+## Frozen baseline work and payload
 
-## Baseline and verification
+| Share source | Payload kg | Target met | Cycle s | Gross kJ | Net kJ | Gross kJ/t | Post-stop soil kJ | Residual J |
+|---|---:|:---:|---:|---:|---:|---:|---:|---:|
+| `clay_f1.12.jsonl` | 623.24 | Yes | 19.00 | 409.90 | 134.89 | 657.69 | −22.89 | −21.08 |
+| `gravel_f1.12.jsonl` | 620.78 | Yes | 18.95 | 385.42 | 112.93 | 620.87 | −23.66 | −23.15 |
+| `sand_f1.12.jsonl` | 618.17 | No | 18.90 | 346.67 | 78.20 | 560.80 | −14.67 | −15.74 |
 
-| Claim | Value | Source | Status |
+**Payload.** The predictive rule tests current mass plus half the latest increment and retains current mass. Sand stopped **1.83 kg short** of 620 kg (`predicted_reached=true`, `target_reached=false`). The slower sand sensitivity stopped 5.29 kg short. All frozen rows report zero post-stop change in collected mass. Gross kJ/t uses actual simulated tonnes. Sources are share `summary.csv`, `sand_f1.12.jsonl`, `sand_f1.35.jsonl` and the frozen rows above. See `tools/j1_retime.py` (`stop_dig`, predictive test) and `dx300sim/bucket_soil.py` (`step`).
+
+**Work boundary.** Gross sums positive applied actuator torque × motor speed integrated separately by axis. Net subtracts the positive magnitude of reverse work. Auxiliary load and pump efficiency affect available power and are excluded from gross. Negative work carries no assumed recovery credit. Signed post-stop soil work is already in the balance. Sources are share `energy_report.csv`, the actuator fields in the named rows, `tools/j1_freeze_summary.py` (`row`), `tools/j1_retime.py` (`rates`), `dx300sim/flex8dof.py` (`drive_power`) and `dx300sim/j1_hydraulics.py` (`supply_state`).
+
+## Pooled flow and timing
+
+The OEM flow rating is **2 × 247 L/min** (`docs/parameters/PARAMETER_EVIDENCE_REGISTER.csv`, confirmed `flow` row, DX300LCA brochure p. 12). Pooling gives the model ceiling of **494 L/min**. The same filename in each row identifies a pair of files, one in each directory above. Δ is flow_prop `cycle_s` minus share `cycle_s`. The share time estimate is `share.total_time_lost_s`.
+
+| Paired JSONL file | Share peak L/min | Share excess % | Share estimate s | flow_prop peak L/min | flow_prop cycle s | Δ s |
+|---|---:|---:|---:|---:|---:|---:|
+| **`clay_f1.12.jsonl`** | 481.35 | 0.00 | 0.000 | 481.35 | 19.00 | 0.00 |
+| **`gravel_f1.12.jsonl`** | 489.25 | 0.00 | 0.000 | 489.25 | 18.95 | 0.00 |
+| **`sand_f1.12.jsonl`** | 493.17 | 0.00 | 0.000 | 493.01 | 18.90 | 0.00 |
+| `clay_f1.0.jsonl` | 518.87 | 5.03 | 0.065 | 493.11 | 17.90 | 0.00 |
+| `gravel_f1.0.jsonl` | 523.96 | 6.06 | 0.094 | 493.14 | 17.85 | 0.00 |
+| `sand_f1.0.jsonl` | 526.54 | 6.59 | 0.109 | 493.17 | 17.85 | 0.00 |
+| `clay_f1.35.jsonl` | 393.36 | 0.00 | 0.000 | 393.36 | 21.05 | 0.00 |
+| `gravel_f1.35.jsonl` | 400.21 | 0.00 | 0.000 | 400.21 | 21.00 | 0.00 |
+| `sand_f1.35.jsonl` | 403.40 | 0.00 | 0.000 | 403.40 | 20.95 | 0.00 |
+
+- Share at 1.0 completed but failed the pooled screen in every soil. The largest excess was in `lift_swing` (share `summary.csv`). Both slower settings passed. Frozen sand has only **0.83 L/min** headroom (cap less peak in share `sand_f1.12.jsonl`). The provisional bank split can still exceed the individual rating, e.g. sand `peak_bank2_lpm` = 320.28 in that file.
+- All flow_prop peaks stayed under the cap and both feasibility flags passed. Use actual peaks and `first_over_494_s` because dispatch bypasses the flow ceiling in this mode. The artificial throttle rules out energy comparisons. Reported cycle durations match throughout, but `cycle_s` counts scheduled control periods. Additional time to reach a tracking tolerance is **pending**. No joint lag is inferred from equal durations.
+- Proportional sharing is a LUDV-like idealisation. It cannot establish DX300LCA negative flow control (NFC), valve priority or per-pump feasibility. Share leaves speed unscaled directly, yet a flow overload can reduce positive drive torque inside the dynamics. Only the time penalty is post-processed. See `dx300sim/j1_hydraulics.py` (`dispatch`, `supply_state`, `PROVISIONAL_CONFLUENCE`, `throttle_torque`), `dx300sim/flex8dof.py` (`actuator_torque`, `dyn`) and `tools/j1_retime.py` (`share_time_lost`, `simulate_cycle`).
+
+## Predictive stop, arm reference and exit
+
+**Historical P1 item 4 diagnostic.** With the built-in law, the arm reference reset to the reached pose and its reference speed changed from −0.2232 to 0 rad/s in both soils. The old boom-only blend left an arm torque jump. The samples below are 20 ms either side of the stop, as defined in `runs/j1-stopprobe-20261221/probe.py`. File names are relative to that directory. Flow triples follow boom / arm / bucket order.
+
+| Probe file | Arm reference rad, before → after | Arm command kN·m, before → after | Flow L/min, before → after |
 |---|---|---|---|
-| `tools.j1_verify` clay zero-residual cycle: drive work, payload | 432.655340 kJ, 629.468599 kg | `runs/j1-freeze-20261219/suite.log`; MC 17-20 Dec | preliminary |
-| Same cycle: RMS error, residual | 0.034841 rad, -22.369 J | `CLAUDE_HANDOVER.md` section 2 | preliminary |
-| `j1_verify` does not exercise `simulate_cycle`; a golden test covers it | golden values taken at 60b07ca | df033bb (j1/controllers); MC 20 Dec | verified |
-| Full test suite at 60b07ca | 348 passed | `runs/suite-60b07ca.log` | verified |
+| `clay_step.json` | −1.3048 → −1.2692 | −257.90 → 78.24 | 0.95 / 233.09 / 201.90 → 16.19 / 50.43 / 88.61 |
+| `clay_bumpless.json` | −1.3048 → −1.2692 | −257.90 → 59.87 | 0.95 / 233.09 / 201.90 → 1.60 / 24.40 / 68.82 |
+| `gravel_step.json` | −1.2658 → −1.2426 | −160.62 → 95.80 | 4.08 / 242.17 / 198.08 → 0.27 / 86.84 / 56.63 |
+| `gravel_bumpless.json` | −1.2658 → −1.2426 | −160.62 → 83.71 | 4.08 / 242.17 / 198.08 → 10.47 / 69.73 / 47.69 |
 
-## Supply flow
+**Frozen handover.** At a mid-step predictive stop the code saves every dig command before editing the reference. Swing, boom, arm and bucket blend from those commands over 0.20 s, including when an external controller is selected. The logged switch summary shows boom only. The reference still resets. At identical time and state the old arm command jumps of 477.42, 364.86 and 245.00 kN·m for clay, gravel and sand respectively became **zero on every axis** before relief and supply limits. Measured arm travel increased in every soil over the first 0.3 s after stopping. Sources are `runs/j1-armblend-20261221/comparison.md` (paired raw-command tests), the frozen share files above (`handover_s`) and `tools/j1_retime.py` (`blend_idx`, `command`, predictive stop).
 
-| Claim | Value | Source | Status |
-|---|---|---|---|
-| Pooled pump flow cap, 2 x 247 L/min | 494 L/min | `docs/parameters/PARAMETER_EVIDENCE_REGISTER.csv`, per MC 20 Dec (brochure p. 12) | verified |
-| All diagnosed strict failures bind on flow, not shaft power | 0.01-0.5 % over cap at first failing sample; shaft 1-73 % of 137 kW | c7ffb7f; `runs/j1-diag-20261219`; MC 19 Dec | preliminary |
-| Contact-entry overshoot is "0.5 %" | first failing sample only; true peak 24 % (next rows) | MC 19 Dec | superseded |
-| Clay, dig factor 1.0, share mode: peak demand, overshoot, open-loop time penalty | 612.6 L/min, 24.0 %, 0.097 s | 3ca9719; `runs/j1-share-20261219/clay10.jsonl` | preliminary |
-| Gravel, factor 1.6, share mode: overshoot | 1.44 %, 501.1 L/min | `runs/j1-share-20261219/gravel16.jsonl` | preliminary |
-| Clay dig_1.35 retiming passes strict pooled supply | 476.72 L/min, 19.25 s (481.46 L/min at 12.5 ms) | cdbb42c; `runs/j1-retime-20261217`, `-20261219`; MC | preliminary |
-| Bucket-only pump P2 peaks stay below 247 L/min | 212.3 (clay), 193.2 (sand), 188.4 (clay, fill stop) | MC 19 Dec | preliminary |
-| P2 total with the 50/50 boom/arm split | 292-336 L/min; split is provisional | MC 19 Dec | preliminary |
+**Automatic curl.** In the frozen rows, `curl_exit_end_pose_deg` matches the stop pose for swing, boom and arm. The bucket alone changes its reference endpoint. The code allows boom lift if curl alone misses clearance. Automatic timing bounds planned demand. Actual demand is screened separately. Compare the frozen share JSONL files at `fill_stop_s` with share `traces/clay_f1.12.csv`, `traces/gravel_f1.12.csv` and `traces/sand_f1.12.csv`. See `tools/j1_retime.py` (`curl_exit_pose`, `stop_dig`).
 
-## Fill stop
+## Soil and numerical balance
 
-| Claim | Value | Source | Status |
-|---|---|---|---|
-| Overshoot of the boundary fill stop is control-step granularity | one 50 ms step adds 56-71 kg; stop ramp and post-stop segments add none | 3d6e4e9 (j1/fill-stop) | preliminary |
-| Predictive fill stop, 620 kg target, parts 4: payload | sand 626.3, gravel 623.5, clay 622.4 kg | 3d6e4e9; MC 20 Dec (no run file found) | preliminary |
-| Clay cannot reach 640 kg | max 636.6 kg; refs 635.2-636.8 kg | MC 20 Dec; `runs/j1-ref-20261220/clay*.jsonl` | preliminary |
-| `target_reached` now means measured payload only; `predicted_reached` added | code fix | e4fbd25 (j1/fill-stop) | verified |
+- Dig holds Cartesian resistance per contact interval. `fee` interpolates in depth on the nearest 1° rake row. Only post-stop `rhs` uses `resist_smooth` with `fee_linear`, bilinear in depth and rake α inside the table. It smooths direction with `v_eps` = 0.05 m/s and integrates force dotted with tip velocity as a work state. See `dx300sim/bucket_soil.py` and `tools/j1_retime.py` (`solve_post_stop`), plus `post_stop_veps` in the frozen share rows.
+- **Earlier Lane S check [CHECK].** At the clay 1.12 stop the lookup difference was **0.35 kN (0.65%)**. Its earlier post-stop path maximum was **0.63 kN (1.38%)**. Source is `docs/j1/limitations.md` at `fe8dd34`, item 2, corroborated by the Lane S acceptance entry in `MASTER_CONTINUATION.md`. This predates the all-joint blend. A fresh paired lookup along the frozen path is **pending**.
+- Each frozen share file records one surface crossing. The surface cutoff jumps were 12.65 kN in `clay_f1.12.jsonl`, 25.56 kN in `gravel_f1.12.jsonl` and 9.81 kN in `sand_f1.12.jsonl` (`surface_jump_max_kN`). These describe loss of soil contact, separate from the rake lookup change. The exit timestamp has contact-interval resolution. Re-entry can go unmodelled.
+- **Residual depends on the output step.** At factor 1.12 the sampling step was refined from 2.5 to 0.5 and 0.25 ms (`runs/j1-freeze2-20261220/*_f1.12.jsonl`, `runs/j1-residual-frozen-20261222/`). The default-step reproduction there matches freeze2 gravel exactly in gross work and residual (`proof.txt`). The observed order between successive steps lies between 1.67 and 2.16, so the earlier first-order statement (`docs/j1/residual_quadrature_note.md`, factor 1.0, older code) does not describe the frozen cycle. No order is claimed beyond these three points. Gross work moves by about 0.01 % across the steps. See `figures/j1/residual.pdf`.
 
-## Post-stop soil force
+| Residual J by output step | 2.5 ms | 0.5 ms | 0.25 ms |
+|---|---:|---:|---:|
+| clay | −21.08 | −1.42 | −0.32 |
+| gravel | −23.15 | −1.35 | −0.36 |
+| sand | −15.74 | −1.07 | −0.27 |
 
-| Claim | Value | Source | Status |
-|---|---|---|---|
-| Held (`zoh`) soil force chatters after the fill stop; tip velocity about ±1-2 m/s | relay limit cycle | MC 19 Dec; b8a5748 | verified |
-| `zoh` post-stop soil work injects energy (gravel, parts 1) | +13.7 kJ | MC 20 Dec | preliminary |
-| `zoh` sand freeze run is invalid: residual, post-stop work | -79 to -123 J, -12.7 to -13.4 kJ | `runs/j1-freeze-20261219/sand.jsonl` | superseded |
-| `rhs` post-stop soil work is dissipative, short test case | -10.1 kJ | 60b07ca; MC 20 Dec | preliminary |
-| `rhs` post-stop soil work, gravel sweep | -20.92 to -21.48 kJ | `runs/j1-veps-20261220` | preliminary |
-| `v_eps` convergence | at most 0.55 % per step; 0.05 m/s is 0.34-0.43 % from the finest; 0.1 m/s about 1 % | `runs/j1-veps-20261220`; MC 20 Dec | preliminary |
-| Halving `rtol` (gravel, parts 4, `v_eps` 0.02) | -21.095 kJ both | same folder | preliminary |
-| Soil work closes: residual minus reference residual | -3.3 to +3.9 J (gravel) | same folder, `summarize.py` | preliminary |
-| `v_eps` 0.005 fails on gravel parts 1 (solver step size) | 1 of 14 jobs | `gravel_p1_v0.005_rtol1e-6.jsonl` | preliminary |
-| Sand has no convergence sweep; one run only | -13.94 kJ at `v_eps` 0.02 | `sand_p4_v0.02_rtol1e-6.jsonl` | preliminary |
-| Soil force jumps at the soil surface | gravel about 25.7 kN, sand 10.05 kN, 1 crossing per run | `runs/j1-veps-20261220` | preliminary |
+- **`v_eps` sweep, gravel only.** At factor 1.12 and parts 4, post-stop soil work is −23.646, −23.649, −23.656 and −23.639 kJ at `v_eps` = 0.01, 0.02, 0.05 and 0.1 m/s (`runs/j1-veps-frozen-20261222/`, with 0.05 from freeze2). The spread is 0.017 kJ (0.07 %) and the payload is unchanged. Clay and sand have no sweep on the frozen cycle. See `figures/j1/veps.pdf`.
+- **Gravel early dig.** At about 0.19–0.28 s the dig force flips direction: the constant 22.5 kN penetration force follows the tip velocity at near-zero depth (`runs/j1-freeze2-20261220/traces/gravel_f1.12.csv`, |F| 22.50–22.52 kN). Early-dig peaks are therefore not quoted.
+- In consistent units the energy balance is signed drive work minus losses and damping plus signed soil work and fixed-state payload storage jumps minus total storage change. These jumps cancel by construction, so the residual tests continuous intervals only and cannot validate capture or dumping physics. See `tools/j1_retime.py` (`mass_j`, `net_j`, `soil_j`, `residual_J`) and `tools/j1_energy.py` (`storage`).
 
-## Energy residual
+## Simscape replay
 
-| Claim | Value | Source | Status |
-|---|---|---|---|
-| Residual is first-order sampling quadrature of net hydraulic work (order measured on gravel only) | gravel -73.70 J at 2.5 ms to -3.54 J at 0.125 ms | 453997b / 2b6cd7e, `docs/j1/residual_quadrature_note.md` | preliminary |
-| Sand and clay reference residual at 2.5 and 0.5 ms | sand -126.79 to -18.02 J; clay -22.33 to -1.44 J | same note | preliminary |
-| Residual relative to gross work | below 1e-3 (max 3.7e-4) | same note | preliminary |
-| 17 Dec explanation of -22.369 J as O(dt^2) quadrature | 16.61 to 0.19 J from 2.5 to 0.25 ms (dig case) | MC 17 Dec | superseded |
+Files are under `runs/j1-sims-fixed-20261222/`; `REPORT.md` holds the before and after tables. **The wrench is filtered:** the soil and carried-mass wrench passes through the same 1/(1 + 0.005 s)² filter as the motion, and dig soil rows are read one row later (`tools/j1_sims.py`, commit `4df943b`). The plant torque it is compared with is not filtered. **Swing is excluded** because upper-structure inertia is unset.
 
-## curl_exit flow spike
+| Whole-cycle joint-torque NRMSE | Boom % | Arm % | Bucket % |
+|---|---:|---:|---:|
+| `clay/parity_torque.csv` | 1.35 | 4.07 | 4.24 |
+| `gravel/parity_torque.csv` | 1.21 | 4.87 | 7.27 |
+| `sand/parity_torque.csv` | 0.94 | 3.92 | 4.41 |
+| `legacy/parity_torque.csv` (old sand, control) | 2.06 | 4.09 | 2.87 |
 
-| Claim | Value | Source | Status |
-|---|---|---|---|
-| Spike is the boom controller handover at the fill stop, not exit timing | boom torque 19.5 to 216 kN m; gravel boom 480 + arm 110 + bucket 114 L/min at +2 ms | MC 20 Dec | preliminary |
-| Reference runs (no post-stop soil), gravel curl_exit peak | 696 / 723 / 729 L/min at factors 1.0 / 1.35 / 1.6; overshoot 41-48 % | `runs/j1-ref-20261220/gravel*.jsonl` | preliminary |
-| Curl exit is bucket-only in every saved run, with numeric `exit_s` and with `auto`; the boom is raised only if the curl leaves the tip below 0.3 m clearance | end clearance 0.63-0.68 m | 3353bfe, 493b94c; `runs/j1-*` result files | preliminary |
-| Flow-bounded `--exit-s auto` bounds planned motion only | planned 290 L/min, about 2.5 s | 493b94c; MC 20 Dec | preliminary |
-| Bumpless handover, gravel: overshoot | 42.4 % to 6.0 % (703.5 to 523.6 L/min, still above cap) | `runs/j1-handover-20261220`; code **uncommitted** in the main checkout | preliminary |
-| Bumpless handover, sand: overshoot with bumpless | 6.4 % (525.5 L/min); no step-mode result to compare | same folder (`sand_step.log` is empty) | preliminary |
+All boom, arm and bucket torque NRMSE are 10 % or less in every segment; the largest is 9.55 % (gravel bucket, dig) in `segments.csv`. **Bucket travel RMSE still exceeds 2 mm in `curl_exit` and `dump`** in all three soils (2.12–2.48 mm). Compared with the unfiltered replay, bucket torque error rose over the whole cycle in all soils and clay arm error rose too; the cause has not been diagnosed. Design A plant pins and v3 replay pins differ; the estimated arm pin spacing is 2.97 m against a 3.10 m link.
 
-## Flow-limited check (`flow_prop`)
+## Controllers and external context
 
-Source for this table: 4f3c503 (j1/flow-limited) and `../dx300-sim-wt-flow/runs/j1-flowlim-20261220/summary.md`.
+The frozen baseline uses the built-in controller. PD and per-joint LQR share position and velocity feedback with different gain choices on a double-integrator design. Their structural similarity is expected by construction. The comparison applies to swing, boom and arm after a shared dig, with a common bucket loop. Baseline feasibility cannot be transferred to other laws. **PD, LQR and ADRC exceed the pooled flow in all three soils** (share `max_overshoot_pct` 5.7 to 123.4 %, `../dx300-sim-wt-ctrl2/runs/j1-ctrl-primary-20261220/`), so they are not ranked. Whether the comparison stays in J1 is **PENDING** Dr. Gokce's answer. The `j1/ctrl-primary` branch is not merged. See `dx300sim/j1_controllers.py` (`DRIVEN`, `design`, `step`), `tools/j1_retime.py` and `runs/swarm-20261220/K.md`.
 
-| Claim | Value | Status |
-|---|---|---|
-| Clay 1.0, peak demand share to `flow_prop` | 612.6 to 493.5 L/min | preliminary |
-| Clay 1.0, closed-loop time cost of saturation | arm lag 0.002 s, bucket 0.000 s, payload 630.9 kg in both | preliminary |
-| Clay 1.0, gross work and throttle | 432.14 vs 542.31 kJ; throttle 113.51 kJ is a non-physical artefact | preliminary |
-| Gravel 1.6 | 501.1 to 493.0 L/min, lag 0, throttle 0.01 kJ, 412.75 kJ in both | preliminary |
+The external figures below use different energy boundaries. They provide context only. The verified source entries in `MASTER_CONTINUATION.md` identify the following results.
 
-## Simscape cross-check and arm pins
+- Inderelst et al. (2018), p. 195, attribute 54% of attachment and swing energy to the bucket load.
+- An et al. (2020), *Methodology of Excavator System Energy Flow-Down*, report 59.8% engine, 17% hydraulic system and 23.2% actuation. Cylinder net work is 7.7% of fuel energy.
 
-| Claim | Value | Source | Status |
-|---|---|---|---|
-| Joint-torque NRMSE, boom / arm / bucket, **old sand cycle**, swing excluded | 2.19 / 5.35 / 4.15 % (pass, screen 10 %) | 8009642 (j1/simscape), `docs/j1/simscape_trace_spec.md` | preliminary |
-| Swing torque not comparable (Simscape upper-structure inertia not set) | NRMSE 69 %, r = 0.998 | same | preliminary |
-| Plant arm/bucket linkage pins (Design A, estimated) disagree with link length | 2.970 m vs 3.10 m | 8009642, `docs/j1/arm_pin_distance_note.md` | verified |
-| v3 pins change the bucket moment arm only slightly | v3/A = 0.992-1.002; arm cylinder unchanged; pin-force effect not run | same note | verified |
+Earlier dig-only retiming, held post-stop force, fixed-duration exits, boom-only blends and historical verification cycles are superseded for baseline reporting. Keep the earlier probes solely for their stated diagnostic purposes.

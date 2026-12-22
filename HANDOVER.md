@@ -1,5 +1,7 @@
 # Handover • 17 December 2026
 
+22 Dec 2026 • J1 frozen at factor 1.12 (`config/j1_frozen_cycle.yaml`, still draft). Simscape replay with a filtered wrench: boom, arm and bucket torque NRMSE at most 10 % in every segment; bucket travel RMSE above 2 mm in `curl_exit` and `dump`; swing excluded. Figures rebuilt from frozen runs. PD, LQR and ADRC exceed the pooled flow and are not ranked (pending Dr. Gokce). See the [evidence ledger](docs/j1/evidence_ledger.md) and [limitations](docs/j1/limitations.md).
+
 [17 December late shift — Claude Code handover](CLAUDE_HANDOVER.md) · Completed W01-05 diagnosis, opt-in Cartesian tip force (`3ea5c54`), closed-loop trajectory retiming (`cdbb42c`, `dig_1.35` = `19.25 s` strictly pooled-feasible at `476.72 L/min`), and provisional surrogate diesel baseline (`3384457`). Full L27/L28 remain on hold pending `EXT-1..8`.
 
 [17 December scientific corrections](docs/j1_corrections.md) · Resume from [the continuation summary](CODEX_HANDOVER_SUMMARY.md). Preserve all pilot results. Earlier training recommendations remain superseded.
