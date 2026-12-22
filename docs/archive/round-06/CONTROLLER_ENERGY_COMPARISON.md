@@ -1,6 +1,6 @@
 # Controller Energy Comparison — Round 6 (WP05–WP06)
 
-![Nominal comparison](plots/ctrl_nominal_comparison.png)
+![Nominal comparison](../../../plots/ctrl_nominal_comparison.png)
 
 > **Evidence disclaimer:** Surrogate fuel values (`fuel_opt/nom/con`) come from `tools/j1_diesel_baseline.py` (provisional synthetic map, **NOT an OEM DE08TIS map**, `EXT-4`) under `PARTIAL_CONFLUENCE_ROUTING` (`bank_kw`, **NOT an OEM MCV map**, `EXT-2`). `recovered_kJ = 0.0` explicitly on all runs.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-[17 December late shift](CLAUDE_HANDOVER.md) · Added opt-in pose-updated `cartesian_tip_force` (`3ea5c54`), `pump_demand` dual-bank diagnostic and `tools/j1_retime.py` (`cdbb42c`, `02f8d81`, `cdb7253`), and `tools/j1_diesel_baseline.py` provisional surrogate coupler (`3384457`). Verified `dig_1.35` (`19.25 s`) passes strict pooled supply (`476.72 L/min`, `484.87` at 25 ms, exact BDF match) while fixed-path `1.21656` fails (`506.21 L/min`). Diagnosed `-22.369 J` residual as O(dt²) post-hoc quadrature error.
+[17 December late shift](docs/archive/handover/CLAUDE_HANDOVER.md) · Added opt-in pose-updated `cartesian_tip_force` (`3ea5c54`), `pump_demand` dual-bank diagnostic and `tools/j1_retime.py` (`cdbb42c`, `02f8d81`, `cdb7253`), and `tools/j1_diesel_baseline.py` provisional surrogate coupler (`3384457`). Verified `dig_1.35` (`19.25 s`) passes strict pooled supply (`476.72 L/min`, `484.87` at 25 ms, exact BDF match) while fixed-path `1.21656` fails (`506.21 L/min`). Diagnosed `-22.369 J` residual as O(dt²) post-hoc quadrature error.
 
 [17 December scientific corrections](docs/j1_corrections.md) · Reconciled 52 original defects and indexed 100 subsequent findings. Added validated software fixtures for gross power, pressure discharge, soil, dynamics, controls, diesel maps and diagnostics.
 
