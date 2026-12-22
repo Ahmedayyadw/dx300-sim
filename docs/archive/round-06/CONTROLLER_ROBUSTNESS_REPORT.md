@@ -1,6 +1,6 @@
 # Controller Robustness Report — Round 6 (WP06)
 
-![Robustness summary](plots/ctrl_robustness_summary.png)
+![Robustness summary](../../../plots/ctrl_robustness_summary.png)
 
 ## 1. Aggregate Pass Rates & Uncertainty Intervals (9 Passing Scenarios)
 

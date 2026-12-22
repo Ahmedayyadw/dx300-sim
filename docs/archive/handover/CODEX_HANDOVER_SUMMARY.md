@@ -1,6 +1,6 @@
 # DX300 continuation • 17 December 2026
 
-**Hold full L27 and downstream comparisons.** Read [scientific record](docs/j1_corrections.md), [original defects](docs/j1_resolution.md), [new audit findings](docs/verification/AUDIT_CROSSWALK.csv) and [external dependencies](docs/parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv). The machine and front remain provisional.
+**Hold full L27 and downstream comparisons.** Read [scientific record](../../j1_corrections.md), [original defects](../../j1_resolution.md), [new audit findings](../../verification/AUDIT_CROSSWALK.csv) and [external dependencies](../../parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv). The machine and front remain provisional.
 
 ## Resume
 
@@ -16,7 +16,7 @@ tools/j1_verify_local.sh full
 tools/j1_verify_local.sh bdf
 ```
 
-The highest-priority next experiment is the paired tip-wrench refinement described in the [correction record](docs/j1_corrections.md). Keep the 18 s trajectory as the failing control. Test a separate retimed dig, initially using 1.21656 as the kinematic time factor, then recompute dynamics and supply. Do not use the soft allocation as a solved trajectory. Full pressure and efficiency data are missing. Independent reviewers should use the [Antigravity package](docs/verification/ANTIGRAVITY_VERIFICATION_PACKAGE.md), verify the force and energy derivations separately and retain mismatches.
+The highest-priority next experiment is the paired tip-wrench refinement described in the [correction record](../../j1_corrections.md). Keep the 18 s trajectory as the failing control. Test a separate retimed dig, initially using 1.21656 as the kinematic time factor, then recompute dynamics and supply. Do not use the soft allocation as a solved trajectory. Full pressure and efficiency data are missing. Independent reviewers should use the [Antigravity package](../../verification/ANTIGRAVITY_VERIFICATION_PACKAGE.md), verify the force and energy derivations separately and retain mismatches.
 
 ## Verification history
 

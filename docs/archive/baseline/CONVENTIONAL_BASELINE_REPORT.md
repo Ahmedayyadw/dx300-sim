@@ -4,11 +4,11 @@ Date: 17 December 2026 · Branch: `codex/j1-corrections` · Implementation SHA: 
 
 > [!WARNING]
 > **EVIDENCE CLASSIFICATION — PROVISIONAL SURROGATE, NOT AN OEM MAP.**
-> No measured DE08TIS BSFC surface, valve-bank routing map, or pump efficiency map is bundled in this repository (see `EXT-2` and `EXT-4` in [EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv](docs/parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv)). All fuel numbers below are bracketed synthetic surrogates anchored **only** to three published DX300LCA brochure points. **Do not cite them as verified OEM fuel predictions or claim hybrid savings from them.**
+> No measured DE08TIS BSFC surface, valve-bank routing map, or pump efficiency map is bundled in this repository (see `EXT-2` and `EXT-4` in [EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv](../../parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv)). All fuel numbers below are bracketed synthetic surrogates anchored **only** to three published DX300LCA brochure points. **Do not cite them as verified OEM fuel predictions or claim hybrid savings from them.**
 
 ## 1. Purpose and Control Trajectory
 
-The historical 18 s fast clay cycle ([configs/24_flex8dof_cycle_fast.yaml](configs/24_flex8dof_cycle_fast.yaml)) is preserved untouched as the **failing control**:
+The historical 18 s fast clay cycle ([configs/24_flex8dof_cycle_fast.yaml](../../../configs/24_flex8dof_cycle_fast.yaml)) is preserved untouched as the **failing control**:
 - Full-cycle unconstrained screening (`tools/j1_retime.py`, `2.5 ms` grid, Radau) reproduces `432.655340 kJ` gross positive actuator work and `629.4686 kg` collected clay payload (`0` relief-clipped samples).
 - Peak pooled inlet demand is `600.97 L/min` during `dig` (`106.97 L/min` above the `494 L/min` official `2 × 247 L/min` pooled pump rating), with `0.8031 L` excess volume.
 - **Even powered-only inlet flow (`588.35 L/min`) exceeds `494 L/min`**, proving the violation is not an artifact of overrunning makeup flow.

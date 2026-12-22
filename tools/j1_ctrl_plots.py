@@ -7,9 +7,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+DEFAULT_CSV = Path("docs/archive/round-06/CONTROLLER_BENCHMARK_RESULTS.csv")
+
 
 def main():
-    csv_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("CONTROLLER_BENCHMARK_RESULTS.csv")
+    csv_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_CSV
     out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("plots")
     out_dir.mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(csv_path)

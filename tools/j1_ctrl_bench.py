@@ -35,6 +35,8 @@ from tools.j1_protocol import config
 from tools.j1_retime import RetimedReference
 from tools.j1_screen import NET_KW
 
+DEFAULT_CSV = Path("docs/archive/round-06/CONTROLLER_BENCHMARK_RESULTS.csv")
+
 # Published/fixed controller gains (separated from evaluation scenarios; no post-hoc tuning).
 CTRL_SPECS = {
     "PD": lambda p, dt: Y.CyclePD(p, kp=0.8, kd=0.8),
@@ -331,7 +333,7 @@ def _worker(job):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=6)
-    parser.add_argument("--out-csv", type=Path, default=Path("CONTROLLER_BENCHMARK_RESULTS.csv"))
+    parser.add_argument("--out-csv", type=Path, default=DEFAULT_CSV)
     args = parser.parse_args()
 
     jobs = [(c, s, kw) for s, kw in SCENARIOS for c in ("PD", "PID", "LQR", "ADRC")]

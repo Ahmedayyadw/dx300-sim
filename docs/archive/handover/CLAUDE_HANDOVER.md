@@ -5,7 +5,7 @@
 ## 1. Mission & Hard Constraints
 
 - **Target machine**: Doosan DX300LCA S/N 5001+ (M.Sc. thesis, Ahmed Ayyad, Okan University, advisor Dr. Can Gökçe).
-- **Rules**: Read [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), and [HANDOVER.md](HANDOVER.md) first.
+- **Rules**: Read [AGENTS.md](../../../AGENTS.md), [CLAUDE.md](../../../CLAUDE.md), and [HANDOVER.md](../../../HANDOVER.md) first.
 - **No-touch guardrails**:
   - **Hold full L27 training, L28 benchmarking, 100-move evaluations, and major hybrid expansion** until the conventional plant is frozen and approved.
   - **Do not modify frozen labs `rl/01–14`** or overwrite committed historical result CSVs/PNGs/NPZs by hand.
@@ -63,13 +63,13 @@ Recovered Codex's latest state at `52872ea` (3 commits ahead of `b97b62a`), veri
 
 ## 5. Key Evidence & Artifact Locations
 
-- **Reports**: [CONVENTIONAL_BASELINE_REPORT.md](CONVENTIONAL_BASELINE_REPORT.md), [SCIENTIFIC_VERIFICATION_GATE.md](SCIENTIFIC_VERIFICATION_GATE.md), [docs/j1_corrections.md](docs/j1_corrections.md)
-- **Registers**: [docs/j1_resolution.md](docs/j1_resolution.md) (52 original), [docs/verification/AUDIT_CROSSWALK.csv](docs/verification/AUDIT_CROSSWALK.csv) (100 overlapping), [docs/verification/LABORATORY_VALIDITY_MATRIX.csv](docs/verification/LABORATORY_VALIDITY_MATRIX.csv) (39 labs), [docs/parameters/PARAMETER_EVIDENCE_REGISTER.csv](docs/parameters/PARAMETER_EVIDENCE_REGISTER.csv) (94 IDs), [docs/parameters/PARAMETER_CONFLICT_REGISTER.csv](docs/parameters/PARAMETER_CONFLICT_REGISTER.csv) (11 conflicts), [docs/parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv](docs/parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv) (`EXT-1..8`)
-- **Independent review**: [docs/verification/ANTIGRAVITY_VERIFICATION_PACKAGE.md](docs/verification/ANTIGRAVITY_VERIFICATION_PACKAGE.md)
+- **Reports**: [CONVENTIONAL_BASELINE_REPORT.md](../baseline/CONVENTIONAL_BASELINE_REPORT.md), [SCIENTIFIC_VERIFICATION_GATE.md](../baseline/SCIENTIFIC_VERIFICATION_GATE.md), [docs/j1_corrections.md](../../j1_corrections.md)
+- **Registers**: [docs/j1_resolution.md](../../j1_resolution.md) (52 original), [docs/verification/AUDIT_CROSSWALK.csv](../../verification/AUDIT_CROSSWALK.csv) (100 overlapping), [docs/verification/LABORATORY_VALIDITY_MATRIX.csv](../../verification/LABORATORY_VALIDITY_MATRIX.csv) (39 labs), [docs/parameters/PARAMETER_EVIDENCE_REGISTER.csv](../../parameters/PARAMETER_EVIDENCE_REGISTER.csv) (94 IDs), [docs/parameters/PARAMETER_CONFLICT_REGISTER.csv](../../parameters/PARAMETER_CONFLICT_REGISTER.csv) (11 conflicts), [docs/parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv](../../parameters/EXTERNAL_EVIDENCE_BLOCKER_REGISTER.csv) (`EXT-1..8`)
+- **Independent review**: [docs/verification/ANTIGRAVITY_VERIFICATION_PACKAGE.md](../../verification/ANTIGRAVITY_VERIFICATION_PACKAGE.md)
 - **Local run archives (gitignored)**:
   - `runs/j1-retime-20261217/sweep.jsonl`, `diesel_baseline.jsonl`, and `.npz` traces (`base_18s_frozen`, `dig_1.30_cart_strict`, `dig_1.35_cart_strict`, `unif_1.30_frozen`)
   - `runs/handover.BPTzLtpR/fixed-{1,2,4,8}.jsonl`
-- **22 Gemini research rounds**: First-pass ingested; see [docs/research/MASTER_RESEARCH_MANIFEST.md](docs/research/MASTER_RESEARCH_MANIFEST.md) and [docs/research/RESEARCH_IMPLEMENTATION_TRACEABILITY.csv](docs/research/RESEARCH_IMPLEMENTATION_TRACEABILITY.csv). Never treat Gemini reports as primary OEM evidence.
+- **22 Gemini research rounds**: First-pass ingested; see [docs/research/MASTER_RESEARCH_MANIFEST.md](../../research/MASTER_RESEARCH_MANIFEST.md) and [docs/research/RESEARCH_IMPLEMENTATION_TRACEABILITY.csv](../../research/RESEARCH_IMPLEMENTATION_TRACEABILITY.csv). Never treat Gemini reports as primary OEM evidence.
 
 ## 6. Safe Start & Test Commands
 

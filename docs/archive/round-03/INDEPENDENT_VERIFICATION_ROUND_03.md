@@ -25,7 +25,7 @@ Located and read locally (all `R01–R22` primary-body exports were already comp
 
 ## 2. Adversarial Verification of All 10 Critical Defects
 
-Full structured table in [CRITICAL_DEFECT_VERIFICATION_MATRIX.csv](CRITICAL_DEFECT_VERIFICATION_MATRIX.csv). Executable suite in [tests/test_verify_round03.py](tests/test_verify_round03.py): **`7 passed, 5 xfailed in 3.75s`** (every strict `xfail` reproduces an active defect).
+Full structured table in [CRITICAL_DEFECT_VERIFICATION_MATRIX.csv](CRITICAL_DEFECT_VERIFICATION_MATRIX.csv). Executable suite in [tests/test_verify_round03.py](../../../tests/test_verify_round03.py): **`7 passed, 5 xfailed in 3.75s`** (every strict `xfail` reproduces an active defect).
 
 ### Highlights of New & Confirmed Findings
 - **`D1` [P1, OPEN] — Radau crashes `j1_relief.chamber()` even with a terminal zero-pressure event:** Because implicit Radau evaluates negative trial states (`p < 0`) during a step *before* `solve_ivp` checks event functions, `j1_relief.py:30` raises `ValueError: Invalid chamber or relief input` on both bare and event-guarded cavitation runs.
