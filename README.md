@@ -1,5 +1,15 @@
 # DX300 front attachment simulation and controller benchmarks
 
+**J1 status, 22 December 2026.** The J1 working cycle is frozen (tag `j1-freeze-v1`, time factor 1.12 on dig and lift-swing). Simulation results, not validated on a real machine:
+
+| Soil | Payload [kg] | Cycle [s] | Positive hydraulic work [kJ] | Work per tonne [kJ/t] | Peak flow [L/min] |
+|---|---|---|---|---|---|
+| Clay | 623.2 | 19.00 | 409.9 | 657.7 | 481.3 |
+| Gravel | 620.8 | 18.95 | 385.4 | 620.9 | 489.3 |
+| Sand | 618.2 (target 620) | 18.90 | 346.7 | 560.8 | 493.2 |
+
+All three soils stay within the pooled pump limit of 494 L/min. At factor 1.0 they exceed it by 5.0 to 6.6 %. In the Simscape replay, boom, arm and bucket torque errors (NRMSE) are at most 10 % in every phase. Swing is not included in that check. See the [evidence ledger](docs/j1/evidence_ledger.md), [limitations](docs/j1/limitations.md) and [figures](figures/j1). The dated notes below describe earlier versions.
+
 [17 December scientific corrections](docs/j1_corrections.md) · The current 18 s clay command exceeds pooled inlet flow. Treat older benchmark tables as historical. Full L27 is on hold.
 
 [17 December evidence review](docs/j1_evidence.md) · See the machine configuration audit, L23 envelope failures, pump limits, archived Simscape scores and measured loader sampling test.
