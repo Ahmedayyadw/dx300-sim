@@ -1,5 +1,7 @@
 # Project status • 17 December 2026
 
+22 Dec 2026 • J1 frozen at factor 1.12 (`config/j1_frozen_cycle.yaml`, still draft). Simscape replay with a filtered wrench: boom, arm and bucket torque NRMSE at most 10 % in every segment; bucket travel RMSE above 2 mm in `curl_exit` and `dump`; swing excluded. Figures rebuilt from frozen runs. PD, LQR and ADRC exceed the pooled flow and are not ranked (pending Dr. Gokce). See the [evidence ledger](docs/j1/evidence_ledger.md) and [limitations](docs/j1/limitations.md).
+
 [17 December conventional baseline](docs/archive/baseline/CONVENTIONAL_BASELINE_REPORT.md) · [Verification gates](docs/archive/baseline/SCIENTIFIC_VERIFICATION_GATE.md) · [Claude handover](docs/archive/handover/CLAUDE_HANDOVER.md) · 18 s clay control fails (`600.97 L/min`); dig-only retiming `f = 1.35` (`19.25 s`) passes strict pooled supply (`476.72 L/min`, `484.87` at 25 ms, exact BDF match). Provisional 2-bank `B2` still peaks at `336.35 L/min > 247` (`EXT-2`). Bracketed diesel fuel (`8.5–19.4 L/h`) is a synthetic surrogate only (`EXT-4`).
 
 [17 December scientific corrections](docs/j1_corrections.md) · The strict clay run rejects at hold 17. Both solvers exceed 494 L/min at 0.900 s. No conventional baseline or validated savings.

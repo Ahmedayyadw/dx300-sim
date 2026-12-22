@@ -1,0 +1,47 @@
+# FROZEN J1 controller gains, order swing, boom, arm, bucket.
+# Written by tools/j1_ctrl_tune.py from a no-soil screen. Do not retune on soil results.
+# Rule: equal nominal -3 dB bandwidth per joint for PD, LQR and ADRC.
+# Screened with all four joints driven (commit 35a8ea9). The bucket entries are now unused.
+bandwidth:
+- 7.66
+- 7.66
+- 5.745
+- 7.66
+inertia:
+- 191162.0
+- 131640.0
+- 16734.3
+- 876.872
+pd:
+  k_e:
+  - 11.5353
+  - 11.5353
+  - 6.48863
+  - 11.5353
+  k_w:
+  - 5.77383
+  - 5.77383
+  - 4.33037
+  - 5.77383
+lqr:
+  k_e:
+  - 9.39443
+  - 9.39443
+  - 5.28437
+  - 9.39443
+  k_w:
+  - 6.19537
+  - 6.19537
+  - 4.64653
+  - 6.19537
+adrc:
+  wc:
+  - 3.08573
+  - 3.08573
+  - 2.3143
+  - 3.08573
+  wo:
+  - 12.3429
+  - 12.3429
+  - 9.25719
+  - 12.3429

@@ -55,13 +55,13 @@ At the original speed, the cycle needs 5.0 to 6.6 % more flow than the pumps can
 
 *Left: peak pump flow in each phase. Lift and swing needs the most flow. Right: share of the work per actuator for the original speed (1), the J1 cycle (1.12) and a slower cycle (1.35). In the J1 cycle the boom does 56 to 67 % of the work.*
 
-The code, figures and [evidence for each number](https://github.com/Ahmedayyadw/dx300-sim/blob/j1-freeze-v1/docs/j1/evidence_ledger.md) are at the tag [`j1-freeze-v1`](https://github.com/Ahmedayyadw/dx300-sim/tree/j1-freeze-v1). They are not merged into `master` yet.
+See the [evidence for each number](docs/j1/evidence_ledger.md) and the [figures](figures/j1). The exact version that produced this table is the tag [`j1-freeze-v1`](https://github.com/Ahmedayyadw/dx300-sim/tree/j1-freeze-v1).
 
 ## How the results were checked
 
 - **Second model.** The same motion, soil force and payload were replayed in Simscape. Boom, arm and bucket torque errors (NRMSE) are at most 10 % in every phase. Swing is not included.
 - **Energy balance.** The unexplained energy is below 0.4 J at a 0.25 ms output step, out of 347 to 410 kJ per cycle.
-- **Automated tests.** The full test run gave 452 passed and 1 skipped. Only plotting code, its tests and documents changed after that run.
+- **Automated tests.** The full test run of the frozen version gave 452 passed and 1 skipped. After J1 was merged into `master`, the three J1 cases were rerun and gave identical values.
 
 ## Limits
 
@@ -71,7 +71,7 @@ The code, figures and [evidence for each number](https://github.com/Ahmedayyadw/
 - Sand stops 1.8 kg below the target payload.
 - PD, LQR and ADRC were also tried on this cycle. They need more flow than the pumps can supply, so they are not compared here.
 
-The full list is in the [J1 limitations](https://github.com/Ahmedayyadw/dx300-sim/blob/j1-freeze-v1/docs/j1/limitations.md).
+The full list is in the [J1 limitations](docs/j1/limitations.md).
 
 ## Install
 

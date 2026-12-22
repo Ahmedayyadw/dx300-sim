@@ -1,0 +1,7 @@
+# Retiming protocol v2 (tools/j1_retime.py only). Historical configs stay unchanged.
+# null = fixed-trajectory dig, identical to the 27_j1_protocol baseline.
+# Number = end the dig once collected soil mass reaches this value, then continue with lift_swing
+# from the reached state. Overridable with --target-payload-kg.
+target_payload_kg: null
+# Deceleration length (s) at the fill stop before lift_swing starts. null = rest-to-rest start (historical).
+stop_ramp_s: null
