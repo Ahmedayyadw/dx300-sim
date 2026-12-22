@@ -28,6 +28,8 @@ SOIL = ["soil_Fr_N", "soil_Fz_N", "tip_r_m", "tip_z_m", "piv_r_m", "piv_z_m"]
 REQUIRED = ["t_s", *Q, *QD, *TAU, *SOIL, "payload_kg", "segment"]
 LOG_COLUMNS = ["t", "swing_T_Nm", "boom_F_N", "stick_F_N", "bucket_F_N"]
 SETTLE_S = 1.0  # stationary lead-in added by the replay script
+FILTER_S = 0.005  # motion input filter 1/(1 + FILTER_S s)^2, as set in j1_sims_replay.m
+WRENCH_STEP_S = 5e-4  # wrench file step, the MaxStep of the replay
 LEGACY_NPZ = "rl/25_cycle_sand_stiffdig.npz"
 
 
@@ -93,6 +95,7 @@ def legacy_trace(path=LEGACY_NPZ):
     d[TAU] = np.column_stack((swing, force * arms))
     d[SOIL] = soil
     d["payload_kg"], d["segment"] = payload, names
+    d["force_at_start"] = True  # row k*dt takes step k, so interval_soil leaves it alone
     # optional: Python cylinder forces, for the force-space table of the old result
     d["F_boom_N"], d["F_arm_N"], d["F_bucket_N"] = force.T
     return validate(d)
@@ -116,8 +119,47 @@ def commands(trace):
     return out
 
 
-def wrench(trace):
-    """Soil plus carried-mass wrench at the bucket CoM, world axes, kN and kN m, time + lead-in."""
+def interval_soil(trace):
+    """Trace whose soil force, tip and pivot are those acting from each row to the next.
+
+    The plant holds the dig force over a step, and the row on a step boundary keeps the force of the
+    step that ends there. So a dig row takes the next row's values. At the dig / curl_exit boundary
+    that is the first post-stop row. Post-stop rows are written at their own state and stay. A trace
+    with ``force_at_start`` (the legacy one) already has this timing.
+    """
+    out = trace.copy()
+    if "force_at_start" in trace.columns and trace.force_at_start.all():
+        return out
+    held = (trace.segment == "dig").to_numpy(copy=True)
+    held[-1] = False  # no next row
+    rows = np.flatnonzero(held)
+    out.loc[out.index[rows], SOIL] = trace[SOIL].to_numpy()[rows + 1]
+    return out
+
+
+def lowpass(t, u, times, tau=FILTER_S):
+    """Response of 1/(1 + tau s)^2 to u held from each t to the next, at ``times``. Exact."""
+    knots = np.union1d(t, times)
+    held = u[np.searchsorted(t, knots, side="right") - 1]
+    y, v = held[0].astype(float), np.zeros(u.shape[1])
+    out = np.empty((len(knots), u.shape[1]))
+    out[0] = y
+    for k, dt in enumerate(np.diff(knots)):
+        e = y - held[k]
+        a = v + e / tau
+        decay = np.exp(-dt / tau)
+        y = held[k] + (e + a * dt) * decay
+        v = (v - a * dt / tau) * decay
+        out[k + 1] = y
+    return out[np.searchsorted(knots, times)]
+
+
+def held_wrench(trace):
+    """Unfiltered soil plus carried-mass wrench at the bucket CoM on the trace rows.
+
+    World axes, kN and kN m, time + lead-in.
+    """
+    trace = interval_soil(trace)
     p, _, _ = plant()
     t = trace.t_s.to_numpy()
     q = trace[Q].to_numpy()
@@ -150,6 +192,19 @@ def wrench(trace):
         np.column_stack((t + SETTLE_S, force, moment)),
         columns=["t", "Fx", "Fy", "Fz", "Tx", "Ty", "Tz"],
     )
+
+
+def wrench(trace):
+    """The replay wrench: ``held_wrench`` through the same filter as the motion.
+
+    Each row of the file is held for WRENCH_STEP_S, so it takes the filtered value at mid-step.
+    """
+    raw = held_wrench(trace)
+    t, end = raw.t.to_numpy(), raw.t.iloc[-1]
+    grid = np.append(np.arange(t[0], end - 1e-9, WRENCH_STEP_S), end)
+    mid = np.minimum(grid + WRENCH_STEP_S / 2, end)
+    values = lowpass(t, raw.to_numpy()[:, 1:], mid)
+    return pd.DataFrame(np.column_stack((grid, values)), columns=raw.columns)
 
 
 def sim_signals(log, t):
