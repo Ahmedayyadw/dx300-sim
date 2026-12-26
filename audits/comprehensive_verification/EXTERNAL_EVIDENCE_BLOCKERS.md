@@ -1,0 +1,36 @@
+# External Evidence Blockers Register (`EXTERNAL_EVIDENCE_BLOCKERS.md`)
+
+**Audited State:** `414306ae1b8bad5eb7bb33ab13d68ac741895d35` (`codex/j1-corrections`)  
+**Purpose:** Explicitly separate **in-repo engineering defects** (fixable immediately in code) from **external physical, OEM, literature, and Drive-access blockers** that cannot be fabricated or solved by software alone.
+
+---
+
+## 1. Physical, OEM & Dataset Evidence Blockers (`EXT-1` – `EXT-8`)
+
+| ID | Priority | Blocked Work / Gates | Exact Missing Evidence | Why Software Alone Cannot Substitute | Acceptance Criterion to Unblock |
+|---|---|---|---|---|---|
+| **EXT-1** | **P0** | `L23`, `3D-1`, `G1`, Track B | DX300LCA (serial 5001+) machine/attachment serial plate, measured pin coordinates (`A, B1..B3, C1..C4, D1, E1`), cylinder closed & full-stroke lengths, mechanical end stops, bucket profile/width (`1.334` vs `1.376` vs `1.442 m`), coupler ID. | 6-parameter brochure fit has data rank `4/6` (`rl/j1_rank.csv`) and misses held-out `F` by `-591 mm`; Design A `2.971 m` arm is incompatible with `2.345 m` closed-length lead. | Measured pin/stroke survey predicts independent held-out brochure dimensions (`A, B, C, F, G, L`) within `≤ 2%` without fitting. |
+| **EXT-2** | **P0** | `L24`, `L25`, `L27`, `3D-2`, `G4` | Kawasaki `K5V140DT-1C9R-9N01` pump nameplate suffix, front/rear P-Q curves (`SP001751 p.24` blank!), cross-sensing/negative-control curve, continuous EPPR map, volumetric & mechanical efficiency maps, MCV schematic (`SP001752`) & P1/P2 bank routing. | Geometric `532` vs rated `494 L/min` cannot identify efficiency; independent-branch pooling omits `+6–37%` manifold metering loss; dig cycles hit `601 L/min > 494 L/min`. | Coupled pump + bank model replays synchronized bench/field pressure, flow, rpm, and case-drain within sensor uncertainty. |
+| **EXT-3** | **P1** | `FIX-2`, `3D-2`, `G4`, `W02-03/04/07` | Main, port-overload, and swing relief cracking/reseat/full-flow P-Q curves (`269.7` vs `275` vs `279.5 bar`), anti-cavitation make-up check valves, aerated oil bulk modulus (`0.7–1.5 GPa`), hose/manifold trapped volumes (`Vh`), and oil thermal duty. | Static torque clipping destroys `8.29 kJ` phantom energy; single-chamber `p_equiv` hides cavitation (`81.5%` of undamped lowering in `lab09b2`) and backpressure. | Bilateral two-chamber pressure & thermal balance validated against stationary pressure-decay and relief bench traces. |
+| **EXT-4** | **P0 (Fuel/Hybrid)** | `WS03`, `WS07`, `L29–L33`, `G5`, `G12` | Doosan `DE08TIS` full-load net torque curve (resolving `146/147/151 kW` & `86/90 kgf·m` conflicts), 2D BSFC map (speed × load), unloaded idle fuel rate, governor droop, rotating inertia `J_eng`, and cooling-fan/alternator/pilot auxiliary duty. | Single rated point (`165 g/(PS·h) = 224.34 g/kWh @ 200 PS`) cannot predict idle/partial-load cycle burn (`±25–35%` Willans uncertainty dwarfs `2–5%` controller deltas). | Coupled `j1_engine` replays measured engine speed, torque, and cumulative cycle fuel mass on independent duty cycles. |
+| **EXT-5** | **P1** | `TIP-1`, `3D-1`, `WS01`, `WS07`, `G1/G5` | Weighed boom/arm/bucket/coupler masses (resolving `2250 vs 2330 kg`, `1090 vs 1120 kg`, `29.3 vs 29.6 t`), cylinder barrel/rod mass splits (`1,080 kg` SP002026 p.14), component CoGs, principal inertia tensors (resolving rod vs isotropic CAD `+5,628 kg·m²`), upper-body swing inertia `I1`, and verified swing gear tooth counts (`129.293` vs `133.377`). | Omitting `1,080 kg` cylinders drops empty front mass `-19.3%` and biases boom regen low `12–18%`; fixed `lc3 = 0.70 m` misplaces `2,286 kg` payload CoG. | Closed mass/CoG ledger verified by static holding pressures across `≥ 6` poses + coast-down swing inertia test + `TIP-1` lift-chart match. |
+| **EXT-6** | **P1** | `L22`, `CHK-1`, `L25`, `WS08`, `G3/G11/G12` | Primary McKyes (1985) Ch. 4 & Blouin (2001) equation-number concordance (`CHK-1`), site soil shear-box/triaxial (`c, c_a, phi, delta, rho`) & penetration (`sigma_pen`) tests, synchronized quarry digging telemetry (4 IMUs, 6–8 bilateral pressures, 2 pump flows, engine CAN, weigh-scale payload), and labeled real fault data. | Textbook soils (`E4`) and synthetic `ml/01–02` waves cannot validate cutting forces, bucket fill, or field diagnostics (`UCI 447` is a stationary rig; `Figshare 28928213` & `Zenodo 10639199` are wheel loaders). | Blind out-of-sample quarry replay on held-out operator-day blocks + real seeded-fault isolation confusion matrix. |
+| **EXT-7** | **P1** | `3D-2`, `3D-4`, `G4` | Active Simscape Fluids license (`j1_corrections.md:82` reports license probe returned `0` locally!) plus verified DX300LCA parameter overlay replacing MathWorks defaults (`525 cc`, `ig=270`, `1450/1500/1000 mm`). | Existing Fluids runs (`288–544 kW`) predate stickValve fix and use generic defaults; cannot regenerate without Fluids license. | Licensed Simscape Fluids rerun at `≤ 147.1 kW` agreeing `< 10%` NRMSE with Python on loaded cycle. |
+| **EXT-8** | **P0 (Pub)** | `DEC-1..7`, `W-1`, `W-2`, `SUB`, `G8/G10` | Explicit Ahmed Ayyad & Dr. Can Gökçe sign-off on venue, Track A (simulation benchmark) vs Track B (validated twin), flow-feasible cycle policy (`DEC-3`), L27 RL protocol revision (`DEC-4`), P1 cohort (`DEC-5`), and thesis track boundaries (`DEC-6`). | Governance and scientific scope decisions cannot be made autonomously by AI agents. | Signed decision record in repo before full L27 launch or manuscript drafting. |
+
+---
+
+## 2. External Document & Drive Access Status
+
+1. **Thesis Hub Google Drive Folder (`https://drive.google.com/drive/folders/1qWAB5Zav3-q92VjDOmb6zIdj3-M4L54z`) — RESOLVED / DIRECTLY AUDITED:**
+   - **Status:** Connected read-only via the official `gdrive` plugin (`ahmedayyad717@gmail.com`). All **34 / 34 research files** (`R01–R22`, supplements, earlier/revised pairs, 14 Dec lit review, and both **`R19`** and **`R22` `.docx`** files) were exported with `0` errors (`>4.2 MB` primary text/tables/XML) and audited directly in [RESEARCH_ROUNDS_R01_R22_DEEP_AUDIT.md](RESEARCH_ROUNDS_R01_R22_DEEP_AUDIT.md).
+   - **Remaining Secondary-Doc Caveat:** Several Google Docs embed equations as raster images (`![][imageN]` in `R08`, `R09`, `R16`); any equation adopted for code implementation must still be verified against its primary peer-reviewed paper or textbook (`CHK-1`, `R11`).
+2. **External Local Directories Outside Sandbox (Still Inaccessible `E5`):**
+   - `/home/ahmed/ahmed/SETUPO/` (original `J1 Labs Plan v3` `.xlsx`, prior Antigravity specialist audit ZIP/handovers).
+   - `/home/ahmed/ahmed/DX300-Thesis/00-Inbox/` (raw OEM PDFs `Dx300.pdf`, `News-Specsheet DX300LC-5.pdf`).
+   - `/home/ahmed/Zotero/storage/` (local PDF attachments leaked in `paper/refs.bib`).
+3. **Inaccessible / Unverified Web Leads (Still Open `E5`):**
+   - Comreivic `DX300LCA_EN.pdf` (inaccessible on recheck per `PARAMETER_RECONCILIATION_REPORT.md:5`).
+   - Unhashed Scribd `382703722/07-DX300LCA-Specsheet` (`E5` secondary upload).
+   - `Preprints.org 202610.1019/v1` (Shahna 2026 DX300LC-5 non-peer-reviewed preprint; HTTP 403 on scripted download).
+   - `ISO 19014-1..5:2026` & `EN 50742:2026` publication dates cited in `R19` DOCX (require official ISO/CENELEC OBP verification before regulatory citation).
