@@ -1,0 +1,26 @@
+
+frozen path: 62 of 128 sets finished; new sets 59 of 128
+statement                                        true  finished  failed=no  new sets
+S1 work: clay > gravel > sand                   51/62    82.3 %     39.8 %     46/59
+S2 work per tonne: clay > gravel > sand         50/62    80.6 %     39.1 %     45/59
+S3 boom does the most work                      62/62   100.0 %     48.4 %     59/59
+S4 boom above half of the work                  62/62   100.0 %     48.4 %     59/59
+S5 both pumps together under 494 L/min          24/62    38.7 %     18.8 %     29/59
+S6 bucket inlet above 247 L/min in a soil       62/62   100.0 %     48.4 %     59/59
+-- work: gravel > sand                          62/62   100.0 %     48.4 %     59/59
+   clay: 66 of 128 runs did not finish
+   gravel: 6 of 128 runs did not finish
+   sand: 0 of 128 runs did not finish
+
+deep path: 111 of 128 sets finished; new sets 109 of 128
+statement                                        true  finished  failed=no  new sets
+S1 work: clay > gravel > sand                 102/111    91.9 %     79.7 %    98/109
+S2 work per tonne: clay > gravel > sand        99/111    89.2 %     77.3 %    98/109
+S3 boom does the most work                    111/111   100.0 %     86.7 %   109/109
+S4 boom above half of the work                 85/111    76.6 %     66.4 %    87/109
+S5 both pumps together under 494 L/min          1/111     0.9 %      0.8 %     1/109
+S6 bucket inlet above 247 L/min in a soil     111/111   100.0 %     86.7 %   109/109
+-- work: gravel > sand                        111/111   100.0 %     86.7 %   109/109
+   clay: 15 of 128 runs did not finish
+   gravel: 3 of 128 runs did not finish
+   sand: 0 of 128 runs did not finish
