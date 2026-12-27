@@ -13,7 +13,7 @@ It is the master's thesis work of Ahmed Ayyad (Automotive Mechatronics M.Sc., Is
 
 **All results are simulated. The model has not been validated on a real machine.**
 
-**Contents:** [What it simulates](#what-it-simulates) · [How the model works](#how-the-model-works) · [Current results (J1)](#current-results-j1-22-december-2026) · [How the results were checked](#how-the-results-were-checked) · [Limits](#limits) · [Install](#install) · [Repository structure](#repository-structure) · [Earlier results](#earlier-results-full-front-attachment-labs-1426) · [Boom-only study](#archive-boom-only-study-labs-0313)
+**Contents:** [What it simulates](#what-it-simulates) · [How the model works](#how-the-model-works) · [Current results (J1)](#current-results-j1-22-december-2026) · [Uncertain inputs](#do-the-results-survive-uncertain-inputs-27-december-2026) · [How the results were checked](#how-the-results-were-checked) · [Limits](#limits) · [Install](#install) · [Repository structure](#repository-structure) · [Earlier results](#earlier-results-full-front-attachment-labs-1426) · [Boom-only study](#archive-boom-only-study-labs-0313)
 
 ## What it simulates
 
@@ -57,6 +57,20 @@ At the original speed, the cycle needs 5.0 to 6.6 % more flow than the pumps can
 
 See the [evidence for each number](docs/j1/evidence_ledger.md) and the [figures](figures/j1). The exact version that produced this table is the tag [`j1-freeze-v1`](https://github.com/Ahmedayyadw/dx300-sim/tree/j1-freeze-v1).
 
+## Do the results survive uncertain inputs? (27 December 2026)
+
+34 uncertain inputs were varied together in 128 input sets, in all three soils. The decision rule was written before the study ran.
+
+| Statement | True in the sets that finished |
+|---|---:|
+| The boom does the most work | 62 of 62 |
+| Work: clay, then gravel, then sand | 51 of 62 |
+| Both pumps together stay under 494 L/min | 24 of 62 |
+
+**How to read it:** the cycle finished in all three soils in only 62 of the 128 sets, because strong clay often did not fill the bucket. No statement passes the strict rule. The flow result above is true for the nominal inputs, but it has almost no reserve.
+
+Method, raw data and known weak points: [J1 uncertainty study](studies/j1_uncertainty/README.md). A second study that repairs some of the weak points is running.
+
 ## How the results were checked
 
 - **Second model.** The same motion, soil force and payload were replayed in Simscape. Boom, arm and bucket torque errors (NRMSE) are at most 10 % in every phase. Swing is not included.
@@ -67,7 +81,7 @@ See the [evidence for each number](docs/j1/evidence_ledger.md) and the [figures]
 
 - There are no measurements from a real machine. Simscape uses the same motion and loads, so it checks the calculation and not reality.
 - Some arm and bucket pin positions are estimated.
-- Only the total flow of the two pumps is checked, not each pump.
+- The J1 cycle is designed for the total flow of the two pumps, not for each pump. Whether the bucket fits one pump depends on how much oil its circuit reuses, which is unknown ([details](studies/j1_uncertainty/README.md#one-assumption-that-was-never-varied)).
 - Sand stops 1.8 kg below the target payload.
 - PD, LQR and ADRC were also tried on this cycle. They need more flow than the pumps can supply, so they are not compared here.
 
@@ -110,6 +124,7 @@ dx300-sim/
 │   └── lab09b2/           Simscape energy runs (boom-only study)
 ├── paper/               boom paper sources and figures
 ├── configs/             Hydra configs including the soil study
+├── studies/             J1 uncertainty study: code, raw cases, recount script
 ├── runs/                run log (runs.csv); trained models stay local (gitignored)
 ├── ml/                  early fault detection experiments
 ├── docs/                design notes, parameter audit, payload estimator
