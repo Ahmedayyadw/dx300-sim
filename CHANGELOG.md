@@ -1,5 +1,7 @@
 # Changelog
 
+27 Dec 2026 • J1 uncertainty study added (`studies/j1_uncertainty`): 34 inputs, 128 input sets, two digging paths, plus 128 new sets as an extension. No statement passes the rule fixed before the study. The J1 path finished in 62 of 128 sets. The frozen cycle is unchanged.
+
 22 Dec 2026 • J1 frozen at factor 1.12 (`config/j1_frozen_cycle.yaml`, still draft). Simscape replay with a filtered wrench: boom, arm and bucket torque NRMSE at most 10 % in every segment; bucket travel RMSE above 2 mm in `curl_exit` and `dump`; swing excluded. Figures rebuilt from frozen runs. PD, LQR and ADRC exceed the pooled flow and are not ranked (pending Dr. Gokce). See the [evidence ledger](docs/j1/evidence_ledger.md) and [limitations](docs/j1/limitations.md).
 
 [17 December late shift](docs/archive/handover/CLAUDE_HANDOVER.md) · Added opt-in pose-updated `cartesian_tip_force` (`3ea5c54`), `pump_demand` dual-bank diagnostic and `tools/j1_retime.py` (`cdbb42c`, `02f8d81`, `cdb7253`), and `tools/j1_diesel_baseline.py` provisional surrogate coupler (`3384457`). Verified `dig_1.35` (`19.25 s`) passes strict pooled supply (`476.72 L/min`, `484.87` at 25 ms, exact BDF match) while fixed-path `1.21656` fails (`506.21 L/min`). Diagnosed `-22.369 J` residual as O(dt²) post-hoc quadrature error.
