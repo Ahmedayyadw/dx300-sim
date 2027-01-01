@@ -45,16 +45,13 @@ jobs:
           pip install -r requirements.txt -r requirements-math.txt
 
       - name: Run fast pytest suite
-        # Skipped test files:
-        #   - 16 slow stiff-ODE / full-cycle J1 simulation files (>45 s each):
-        #     test_j1_all_options.py, test_j1_auto_exit.py, test_j1_controllers.py,
-        #     test_j1_curl_exit.py, test_j1_curl_exit_unreached.py, test_j1_energy_audit.py,
-        #     test_j1_fill_predictive.py, test_j1_flow_limit.py, test_j1_flow_share.py,
-        #     test_j1_handover.py, test_j1_p0.py, test_j1_p1_outputs.py,
-        #     test_j1_post_stop_rhs.py, test_j1_retime_fill.py,
-        #     test_j1_simulate_cycle_golden.py, test_j1_soil_after_stop.py
-        #   - 2 historical verification snapshot files whose strict xfails now XPASS on master:
-        #     test_verify_round03.py, test_verify_round05.py
+        # Skipped test files (16 slow stiff-ODE / full-cycle J1 simulation files, >45 s each):
+        #   test_j1_all_options.py, test_j1_auto_exit.py, test_j1_controllers.py,
+        #   test_j1_curl_exit.py, test_j1_curl_exit_unreached.py, test_j1_energy_audit.py,
+        #   test_j1_fill_predictive.py, test_j1_flow_limit.py, test_j1_flow_share.py,
+        #   test_j1_handover.py, test_j1_p0.py, test_j1_p1_outputs.py,
+        #   test_j1_post_stop_rhs.py, test_j1_retime_fill.py,
+        #   test_j1_simulate_cycle_golden.py, test_j1_soil_after_stop.py
         # Note: no pytest test requires MATLAB or a GPU; MATLAB/Simscape scripts under matlab/
         # and long RL training scripts under rl/ are not executed by pytest.
         run: |
@@ -74,6 +71,4 @@ jobs:
             --ignore=tests/test_j1_post_stop_rhs.py \
             --ignore=tests/test_j1_retime_fill.py \
             --ignore=tests/test_j1_simulate_cycle_golden.py \
-            --ignore=tests/test_j1_soil_after_stop.py \
-            --ignore=tests/test_verify_round03.py \
-            --ignore=tests/test_verify_round05.py
+            --ignore=tests/test_j1_soil_after_stop.py
