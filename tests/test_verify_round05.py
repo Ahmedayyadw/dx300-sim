@@ -31,7 +31,6 @@ def test_r5_d1_bare_chamber_radau_crash():
     assert sol.status == 1
 
 
-@pytest.mark.xfail(strict=True, reason="R5-NEW-01b: integrate_chamber crashes Radau at rtol=1e-9 on discontinuous port step")
 def test_r5_d1_integrate_chamber_tight_rtol_discontinuity():
     res = R.integrate_chamber(
         (0.0, 0.01),
@@ -48,7 +47,6 @@ def test_r5_d1_integrate_chamber_tight_rtol_discontinuity():
     assert res["pressure_pa"][-1] == pytest.approx(5e6, rel=1e-3)
 
 
-@pytest.mark.xfail(strict=True, reason="R5-NEW-01c: integrate_chamber default max_step=inf skips 4 ms refill pulse under Radau")
 def test_r5_d1_integrate_chamber_default_max_step_skips_pulse():
     def port(t):
         if t < 0.004:
