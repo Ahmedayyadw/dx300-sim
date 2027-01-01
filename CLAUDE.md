@@ -1,5 +1,7 @@
 # DX300 boom RL study
 
+@AGENTS.md
+
 RL energy-vs-accuracy study for the DX300 excavator boom. Algorithm: SAC (stable-baselines3).
 
 ## Conventions
