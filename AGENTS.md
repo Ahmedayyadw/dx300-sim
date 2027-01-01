@@ -37,3 +37,8 @@ pytest -q                                  # full suite, about 1 min on CPU; mus
 - Python 3.12+, black/ruff line length 100 (only on files you touch; old labs are excluded by convention).
 - Short plain-English comments and docstrings; units in names (`_kN`, `_bar`, `_deg`).
 - `matlab/` and result files are excluded from pre-commit formatters.
+
+## Closing a task
+- Show the command and output that prove the result.
+- Write four lines in HANDOVER.md: done, proof, next, open.
+- Physics or model changes get a second review before merge.
