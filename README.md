@@ -312,6 +312,14 @@ to peaks. The loaded comparison uses imposed motion and shared forces. Physical 
 
 ## Archive: boom-only study (Labs 03–13)
 
+**Does a learned controller beat a tuned PID on the boom? Not on both error and energy.**
+
+![Mean boom-tip error against mechanical work per move for two PID settings and six learning methods](docs/figures/boom_benchmark.png)
+
+![The simulated boom following four target angles under the balanced PID](docs/figures/boom_pid.gif)
+
+*Both figures are simulation results. Redraw them with `python tools/readme_boom_assets.py`.*
+
 The first stage modelled the boom joint alone (placeholder plant in Labs 03–09, real plant from the Lab 08a Simscape export in Labs 10–13).
 
 <details>
