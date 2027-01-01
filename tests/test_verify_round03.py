@@ -42,7 +42,6 @@ def test_d1_relief_chamber_radau_cavitation_crash():
     assert sol.status == 1
 
 
-@pytest.mark.xfail(strict=True, reason="D2: flex8dof.kvec() never recomputes cached k[0] when beta or ig changes")
 def test_d2_swing_stiffness_stale_on_beta_and_ig_change():
     p = F.params()
     k0_orig = F.kvec(p["q0"], p)[0, 0]
@@ -55,7 +54,6 @@ def test_d2_swing_stiffness_stale_on_beta_and_ig_change():
     assert k0_ig == pytest.approx(expected, rel=1e-9)
 
 
-@pytest.mark.xfail(strict=True, reason="D3/NEW-02: soil.fee_force rejects P<0 before adding tangential blade adhesion")
 def test_d3_sticky_soft_clay_fee_force_crash():
     sticky = S.Soil("sticky_soft_clay", 1800.0, 10e3, 15.0, 10.0, 10e3)
     res = S.fee_force(0.1, 10.0, sticky)
@@ -140,7 +138,6 @@ def test_d8_dual_boom_dead_volume_stiffness_inflation():
     assert km_3 / km_6 == pytest.approx(1.1447, abs=1e-3)
 
 
-@pytest.mark.xfail(strict=True, reason="D9: simulate_shaft clamps speed at map boundary without accounting for boundary work")
 def test_d9_diesel_speed_boundary_clamp_breaks_energy_balance():
     t = np.linspace(0.0, 2.0, 801)
     res = simulate_shaft(t, np.full_like(t, 400.0), np.full_like(t, 400.0), BRACKETS["conservative"])
@@ -159,7 +156,6 @@ def test_d9_diesel_in_bounds_closure_and_monotonicity():
     assert r_opt["fuel_g"] < r_nom["fuel_g"] < r_con["fuel_g"]
 
 
-@pytest.mark.xfail(strict=True, reason="D10/NEW-05: traceability CSV has insect-trap DOI & glued URLs; refs.bib has V2X/morphine/Zotero leaks")
 def test_d10_reference_integrity_audit():
     trace = (REPO_ROOT / "docs/research/RESEARCH_IMPLEMENTATION_TRACEABILITY.csv").read_text()
     bib = (REPO_ROOT / "paper/refs.bib").read_text()
